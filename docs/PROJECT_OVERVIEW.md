@@ -1,6 +1,6 @@
 # ResearchAI Agent: Project Overview
 
-> **Status (2026-12-28): Phases 1 to 3 are done, Phase 4 is nearly done, and Phases 5 and 6 are done.** The code is a terminal agent that answers from documents, with a calculator, web search and saved conversations. Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
+> **Status (2026-12-28): Phases 1 to 3 are done, Phase 4 is nearly done, and Phases 5 and 6 are done.** Phase 7 is built, but research with live web sources is not yet tested. On request, the main way to use the agent is now **voice**, not chat: see [VOICE_CONTROL.md](VOICE_CONTROL.md). Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
 > Everything below is the plan unless a phase is marked **Done**. Update the tracker as work finishes.
 >
 > How the agent runs, step by step, is in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
@@ -55,7 +55,8 @@ ResearchAI Agent is a Python research assistant. The user asks a question in pla
 | 4 | Tool integration | Search, calculator and document tools | Built, live web search not yet confirmed |
 | 5 | Memory | Conversations survive a restart | **Done** |
 | 6 | RAG | Answers from documents, with sources | **Done** |
-| 7 | Advanced workflow | LangGraph research planning and reports | Not started |
+| 7 | Advanced workflow | Research planning and reports, in plain Python | Built, not yet tested with live web sources |
+| V | Voice control | Wake word, spoken answers, apps, reminders and notes | Built, not yet tested with a real microphone |
 | 8 | Backend and frontend | FastAPI and Streamlit app | Not started |
 | 9 | Testing and evaluation | Measured quality and a security baseline | Not started |
 
@@ -74,7 +75,9 @@ A phase starts only when the one before it meets its "Done when" list.
 | Database | SQLite | Built into Python, no server | Free | Phase 5 |
 | Embeddings | Ollama with `nomic-embed-text` | Local, uses what is already installed | Free | Phase 6 |
 | Vector storage | SQLite | Chroma was the first choice, but Windows Application Control blocks one of its files | Free | Phase 6 |
-| Workflow framework | LangGraph, with LangChain only where it helps | Stateful multi-step work | Free | Phase 7 |
+| Research workflow | Plain Python | LangGraph is blocked by Windows Application Control | Free | Phase 7 |
+| Speech to text | Whisper base with `onnx-asr` | Runs locally | Free | Voice |
+| Text to speech | Windows voice | Built in | Free | Voice |
 | Backend | FastAPI | Request validation and automatic API docs | Free | Phase 8 |
 | Frontend | Streamlit | Quick UI in Python | Free | Phase 8 |
 | Tests | pytest | Standard Python test tool | Free | Phase 2 |
@@ -299,7 +302,9 @@ agent/
 
 **Goal:** plan and complete multi-step research.
 
-**Build:** a LangGraph workflow that plans, researches, checks evidence and writes a report, with visible progress.
+**Build:** a workflow in `researchai/research.py` that plans, researches, checks evidence and writes a report, with visible progress.
+
+**Compared with LangGraph:** `ResearchState` is the state, and the methods `_plan`, `_collect`, `_extract` and `_write` are the nodes. Calling them in order replaces the edges.
 
 **Learn:** state, nodes, edges, and how the framework compares with your Phase 3 loop.
 
@@ -419,7 +424,7 @@ Each is updated when the code it describes changes.
 | `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Use it for learning, then compare with a stronger model |
 | No dedicated graphics card | Local replies can be slow | Short contexts, or an API model |
 | Python 3.14 is recent | A library may conflict | Main libraries have compatible builds, but the combined install is checked phase by phase |
-| Windows Application Control blocks some libraries | Chroma cannot run. LangGraph or Streamlit may have the same problem | Test each library before building on it, and use an alternative if blocked |
+| Windows Application Control blocks some libraries | Chroma, LangGraph and faster-whisper cannot run. FastAPI and Streamlit were tested and can | Test each library before building on it, and use an alternative if blocked |
 | Search credits are limited | Research stops when they run out | Saved results in tests, limits on searches |
 | Web sources can be wrong | Incorrect findings | Compare sources and state limitations |
 | Prompt injection | Agent may be misled | Basic controls, with remaining weaknesses recorded in Phase 9 |

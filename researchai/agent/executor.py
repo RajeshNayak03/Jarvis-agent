@@ -14,10 +14,11 @@ from researchai.memory import fit_context
 from researchai.tools.registry import Tool, ToolError, ToolRegistry, ToolResult
 
 MAX_LOOPS = 8
-MAX_MESSAGE_TOKENS = CONTEXT_TOKENS - 2000  # leaves room for the tool list and the reply
+MAX_MESSAGE_TOKENS = CONTEXT_TOKENS - 2800  # leaves room for the tool list and the reply
 MAX_CALLS_PER_REPLY = 5
 MAX_REQUEST_CHARACTERS = 4000
 TOOL_TIMEOUT_SECONDS = 20
+SIMPLE_PROMPT = "You are a helpful assistant. Answer in one or two sentences. If unsure, say so."
 
 
 @dataclass(frozen=True)
@@ -88,24 +89,29 @@ class AgentExecutor:
         if first_call:
             self._use_tools(LLMReply("", [first_call]), messages, sources)
 
+        tools = self.registry.definitions()
+        attempt: list[dict[str, Any]] = []  # replaces the messages when a simpler retry is needed
         for _ in range(MAX_LOOPS):
             try:
-                reply = self.llm.chat(
-                    fit_context(messages, MAX_MESSAGE_TOKENS), self.registry.definitions()
-                )
+                reply = self.llm.chat(fit_context(attempt or messages, MAX_MESSAGE_TOKENS), tools)
             except LLMError as error:
                 self.audit.record("llm_error", error=str(error))
                 raise
 
             if not reply.tool_calls:
-                if not reply.content.strip():
-                    self.audit.record("empty_reply")
-                    continue  # ask again; this still uses up one loop
+                if not reply.content.strip() or self.registry.looks_like_call(reply.content):
+                    # Small models can get stuck choosing a tool, so ask again in the simplest way.
+                    self.audit.record("unusable_reply")
+                    tools = []
+                    if messages[-1] is question:  # no tool has run, so nothing is lost
+                        attempt = [{"role": "system", "content": SIMPLE_PROMPT}, question]
+                    continue
                 history[:] = [*messages, {"role": "assistant", "content": reply.content}]
                 self.audit.record("answer", characters=len(reply.content))
                 return Answer(reply.content, list(dict.fromkeys(sources)))
 
             self._use_tools(reply, messages, sources)
+            attempt = []
 
         self.audit.record("loop_limit", loops=MAX_LOOPS)
         answer = f"I stopped after {MAX_LOOPS} steps without reaching an answer. Try a simpler question."
@@ -127,22 +133,24 @@ class AgentExecutor:
             }
         )
         for call in calls:
-            result = self._run_tool(call)
+            result = self.run_tool(call)
             sources += result.sources
             messages.append({"role": "tool", "tool_name": call.name, "content": result.text})
 
-    def _run_tool(self, call: ToolCall) -> ToolResult:
+    def run_tool(self, call: ToolCall, by_user: bool = False) -> ToolResult:
         """Check and run one tool request. Problems are returned as text so the LLM can react."""
         self.audit.record("tool_requested", tool=call.name, arguments=call.arguments)
         try:
             tool, args = self.registry.prepare(call.name, call.arguments)
-            context = ToolExecutionContext(self.audit.session_id, tool.name, args.model_dump())
+            context = ToolExecutionContext(
+                self.audit.session_id, tool.name, args.model_dump(), by_user
+            )
             decision = self.policy.check(context)
             allowed = decision is Decision.ALLOW or (
                 decision is Decision.ASK_HUMAN and self.ask_human(context)
             )
             self.audit.record(
-                "policy_decision", tool=tool.name, decision=decision.value, allowed=allowed
+                "policy_decision", tool=tool.name, decision=decision.value, allowed=allowed, by_user=by_user
             )
             if not allowed:
                 raise ToolError("This action was not allowed.")
@@ -163,5 +171,6 @@ class AgentExecutor:
             "tool_finished", tool=tool.name, characters=len(result.text), sources=result.sources
         )
         self.on_status(f"[tool] {call.name} {call.arguments} -> {len(result.text)} characters")
-        text = result.text.replace("untrusted_data>", "")  # the text must not fake the closing tag
-        return ToolResult(f"<untrusted_data>\n{text}\n</untrusted_data>", result.sources)
+        # The text must not fake the closing tag.
+        text, *parts = (item.replace("untrusted_data>", "") for item in [result.text, *result.parts])
+        return ToolResult(f"<untrusted_data>\n{text}\n</untrusted_data>", result.sources, parts)

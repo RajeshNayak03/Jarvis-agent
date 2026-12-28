@@ -45,14 +45,15 @@ def web_search_tool(api_key: str | None) -> Tool:
         results = [item for item in results if item["url"].startswith(("https://", "http://"))]
         if not results:
             raise ToolError("No results. Try different words.")
-        text = "\n\n".join(
-            f"[{number}] {item['title']}\n"
+        parts = [
+            f"{item['title']}\n"
             f"URL: {item['url']}\n"
             f"Date: {item.get('published_date') or 'unknown'}\n"
             f"{item['content'][:MAX_RESULT_CHARACTERS]}"
-            for number, item in enumerate(results, 1)
-        )
-        return ToolResult(text, [item["url"] for item in results])
+            for item in results
+        ]
+        text = "\n\n".join(f"[{number}] {part}" for number, part in enumerate(parts, 1))
+        return ToolResult(text, [item["url"] for item in results], parts)
 
     return Tool(
         name="web_search",

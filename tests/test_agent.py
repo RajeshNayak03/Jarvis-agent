@@ -6,7 +6,7 @@ from fakes import FakeLLM, asks_for
 from pydantic import BaseModel
 
 from researchai.agent.audit import AuditLogger
-from researchai.agent.executor import MAX_CALLS_PER_REPLY, MAX_LOOPS, AgentExecutor, Answer
+from researchai.agent.executor import MAX_CALLS_PER_REPLY, MAX_LOOPS, SIMPLE_PROMPT, AgentExecutor, Answer
 from researchai.agent.policy import DefaultPolicy, Decision
 from researchai.llm import LLMError, LLMReply, ToolCall
 from researchai.tools.calculator import calculator
@@ -100,7 +100,9 @@ def test_too_many_calls_in_one_reply_are_cut(make_agent):
 
 
 def test_empty_reply_is_asked_again(make_agent):
-    assert make_agent(FakeLLM("", "Better.")).run([], "Hi").text == "Better."
+    llm = FakeLLM("", "Better.")
+    assert make_agent(llm).run([], "Hi").text == "Better."
+    assert llm.tools[0] and llm.tools[1] == []  # the second try offers no tools
 
 
 @pytest.mark.parametrize(
@@ -226,3 +228,26 @@ def test_first_step_runs_before_the_model(make_agent):
     assert "the answer" in llm.received[0][-1]["content"]
     assert [m["role"] for m in history] == ["user", "assistant", "tool", "assistant"]
     assert "policy_decision" in [event["event"] for event in audit_events(agent)]
+
+
+@pytest.mark.parametrize("stuck", ["", 'calculator {"expression": "1"}', '{"name": "x", "arguments": {}}'])
+def test_stuck_model_gets_a_simple_retry(make_agent, stuck):
+    llm = FakeLLM(stuck, "Shakespeare.")
+    history = [{"role": "system", "content": "long rules"}, {"role": "user", "content": "old"}]
+    assert make_agent(llm).run(history, "Who wrote Hamlet?").text == "Shakespeare."
+    assert [m["content"] for m in llm.received[1]] == [SIMPLE_PROMPT, "Who wrote Hamlet?"]
+    assert [m["content"] for m in history] == ["long rules", "old", "Who wrote Hamlet?", "Shakespeare."]
+
+
+def test_retry_keeps_tool_results_and_their_private_mark(make_agent):
+    llm = FakeLLM(asks_for("read_document"), "", "Done.")
+    history = []
+    make_agent(llm, reader("the notes")).run(history, "Read")
+    assert "the notes" in llm.received[2][-1]["content"]
+    assert any(m.get("tool_name") == "read_document" for m in history)
+
+
+def test_hidden_tools_are_not_offered():
+    hidden = Tool("hidden", "x", NoArgs, lambda args: ToolResult("x"), offered=False)
+    names = [d["function"]["name"] for d in ToolRegistry(calculator, hidden).definitions()]
+    assert names == ["calculator"]

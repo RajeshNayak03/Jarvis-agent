@@ -7,16 +7,23 @@ from typing import Any
 
 import httpx
 import ollama
+from pydantic import BaseModel, ValidationError
 
 from researchai.config import Settings
 
 TIMEOUT_SECONDS = 120
 EMBED_MODEL = "nomic-embed-text"  # turns text into numbers for document search
+MAX_JSON_TOKENS = 800  # stops a small model that repeats itself forever
+KEEP_LOADED = "30m"  # keeps the model in memory, so the next answer starts quickly
 CONTEXT_TOKENS = 8192  # how much text the model can see at once
 
 
 class LLMError(Exception):
     """The model could not answer. The message is safe to show to the user."""
+
+
+class BadReplyError(LLMError):
+    """The model answered, but not in the format we asked for."""
 
 
 @dataclass(frozen=True)
@@ -46,12 +53,31 @@ class LLMClient:
                 messages=messages,
                 tools=tools,
                 options={"num_ctx": CONTEXT_TOKENS},
+                keep_alive=KEEP_LOADED,
             )
         calls = [
             ToolCall(call.function.name, dict(call.function.arguments))
             for call in reply.message.tool_calls or []
         ]
         return LLMReply(reply.message.content or "", calls)
+
+    def chat_json[Reply: BaseModel](
+        self, messages: list[dict[str, Any]], reply_type: type[Reply], attempts: int = 2
+    ) -> Reply:
+        """Ask for an answer in a fixed structure, and check that we got it."""
+        for _ in range(attempts):
+            with self._clear_errors():
+                reply = self._client.chat(
+                    model=self.settings.model,
+                    messages=messages,
+                    format=reply_type.model_json_schema(),
+                    options={"num_ctx": CONTEXT_TOKENS, "num_predict": MAX_JSON_TOKENS},
+                )
+            try:
+                return reply_type.model_validate_json(reply.message.content or "")
+            except ValidationError:
+                continue
+        raise BadReplyError("The model did not return the expected format.")
 
     def embed(self, texts: list[str], query: bool = False) -> list[list[float]]:
         """Turn each text into a list of numbers that represents its meaning."""

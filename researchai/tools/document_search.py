@@ -33,7 +33,9 @@ def document_search_tool(index: DocumentIndex) -> Tool:
                 f"Documents searched: {', '.join(names)}."
             )
         text = "\n\n".join(f"[{passage.label}]\n{passage.text}" for passage in passages)
-        return ToolResult(text, [passage.label for passage in passages])
+        return ToolResult(
+            text, [passage.label for passage in passages], [passage.text for passage in passages]
+        )
 
     return Tool(
         name="search_documents",
@@ -43,5 +45,6 @@ def document_search_tool(index: DocumentIndex) -> Tool:
         ),
         args_model=SearchDocumentsArgs,
         run=search,
+        offered=False,  # Python runs it before every question
         untrusted=True,
     )

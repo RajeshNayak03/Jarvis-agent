@@ -1,5 +1,6 @@
 """The allowlist of tools. A tool that is not registered here cannot run."""
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,6 +16,7 @@ class ToolError(Exception):
 class ToolResult:
     text: str
     sources: list[str] = field(default_factory=list)  # URLs or documents the text came from
+    parts: list[str] = field(default_factory=list)  # the text of each source, in the same order
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,7 @@ class Tool:
     description: str  # the LLM reads this to decide when to use the tool
     args_model: type[BaseModel]  # the arguments the tool accepts
     run: Callable[[Any], ToolResult]  # the Python function that does the work
+    offered: bool = True  # False hides it from the LLM: Python or a spoken command uses it instead
     untrusted: bool = False  # True when the text was written by strangers (web pages, documents)
 
 
@@ -42,7 +45,13 @@ class ToolRegistry:
                 },
             }
             for tool in self._tools.values()
+            if tool.offered
         ]
+
+    def looks_like_call(self, text: str) -> bool:
+        """True if the model wrote a tool request as ordinary text instead of really making it."""
+        names = "|".join(map(re.escape, self._tools))
+        return bool(re.match(rf"\W*(?:{names})\s*[({{]", text)) or '"arguments"' in text
 
     def prepare(self, name: str, arguments: dict[str, Any]) -> tuple[Tool, BaseModel]:
         """Check the name and arguments the LLM asked for."""

@@ -6,7 +6,11 @@ from enum import Enum
 from typing import Any, Protocol
 
 # Their results may contain private text
-PRIVATE_TOOLS = {"read_document", "search_documents", "search_memory"}
+PRIVATE_TOOLS = {"read_document", "search_documents", "search_memory", "read_notes", "list_reminders"}
+# These send text to the internet
+ONLINE_TOOLS = {"web_search", "google_search"}
+# These stay on this computer and can be undone
+LOCAL_TOOLS = {"calculator", "clock", "open_app", "add_reminder", "cancel_reminder", "add_note"}
 
 
 @dataclass(frozen=True)
@@ -16,6 +20,7 @@ class ToolExecutionContext:
     session_id: str
     tool_name: str
     arguments: dict[str, Any]
+    by_user: bool = False  # True when the user gave this exact command, so the LLM did not choose it
 
 
 class Decision(Enum):
@@ -40,11 +45,12 @@ class DefaultPolicy:
         self._private_text_was_read = any(m.get("tool_name") in PRIVATE_TOOLS for m in history)
 
     def check(self, context: ToolExecutionContext) -> Decision:
-        if context.tool_name == "calculator":
+        if context.tool_name in LOCAL_TOOLS:
             return Decision.ALLOW
         if context.tool_name in PRIVATE_TOOLS:
             self._private_text_was_read = True
             return Decision.ALLOW
-        if context.tool_name == "web_search":
-            return Decision.ASK_HUMAN if self._private_text_was_read else Decision.ALLOW
+        if context.tool_name in ONLINE_TOOLS:
+            risky = self._private_text_was_read and not context.by_user
+            return Decision.ASK_HUMAN if risky else Decision.ALLOW
         return Decision.DENY

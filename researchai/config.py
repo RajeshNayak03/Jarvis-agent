@@ -11,6 +11,9 @@ AUDIT_FILE = DATA_DIR / "audit.jsonl"
 UPLOADS_DIR = DATA_DIR / "uploads"
 MEMORY_FILE = DATA_DIR / "memory.db"
 INDEX_FILE = DATA_DIR / "documents.db"
+REPORTS_DIR = DATA_DIR / "reports"
+REMINDERS_FILE = DATA_DIR / "reminders.db"
+NOTES_DIR = DATA_DIR / "notes"
 
 
 class ConfigError(Exception):

@@ -11,9 +11,11 @@ class FakeLLM:
     def __init__(self, *replies):
         self.replies = list(replies)
         self.received = []
+        self.tools = []
 
     def chat(self, messages, tools):
         self.received.append(copy.deepcopy(messages))
+        self.tools.append(tools)
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
