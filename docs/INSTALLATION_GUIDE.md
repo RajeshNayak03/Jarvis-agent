@@ -1,0 +1,59 @@
+# Installation Guide
+
+For Windows and PowerShell. Tested with Python 3.14.6 and Ollama.
+
+## Requirements
+
+- [Python 3.14](https://www.python.org/downloads/)
+- [Git](https://git-scm.com/downloads)
+- [Ollama](https://ollama.com/download), running, with the model: `ollama pull qwen2.5:3b` (about 1.9 GB)
+
+No payment is needed. Web search works best with a free Tavily API key.
+
+## Set up
+
+Run these from the project folder:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+`(.venv)` appears at the start of the prompt when the environment is active. Activate it again in every new terminal. If you already have a `.env`, skip the last command, because it would overwrite your settings.
+
+## Run
+
+```powershell
+python -m researchai.main
+```
+
+Type a question and press Enter. Type `exit` to stop.
+
+**Documents:** put PDF, DOCX or TXT files in `data/uploads`, then ask about them by name.
+
+**Web search:** create a free key at [tavily.com](https://tavily.com) and set `TAVILY_API_KEY` in `.env`. Without a key, search uses Tavily's shared free mode, which often refuses requests.
+
+## Test
+
+```powershell
+python -m pytest
+```
+
+The tests use a fake model and prepared search replies, so they need neither Ollama nor the internet.
+
+## Common errors
+
+| Message | Fix |
+|---|---|
+| `running scripts is disabled on this system` | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then activate again |
+| `No module named 'ollama'`, `'dotenv'` or `'pytest'` | Activate the environment, then install the requirements |
+| `No module named 'researchai'` | Run the command from the project folder |
+| `Missing settings` | Copy `.env.example` to `.env` |
+| `The search limit is reached` | Try again later, or add a free `TAVILY_API_KEY` to `.env` |
+| `The search key was rejected` | Check `TAVILY_API_KEY` in `.env` |
+| `... has no readable text` | The file is empty or a scanned image, which needs text recognition (OCR). That is not supported |
+| `Cannot reach Ollama` | Open the Ollama app, then ask again |
+| `The model took longer than 120 seconds` | Close heavy programs and try again, or ask something shorter |
+| `model ... not found` | Run `ollama pull qwen2.5:3b`, or correct `LLM_MODEL` in `.env` |

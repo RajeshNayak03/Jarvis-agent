@@ -1,0 +1,146 @@
+"""The agent loop: ask the LLM, run the tool it requests, send the result back, repeat."""
+
+import threading
+from collections.abc import Callable
+from typing import Any
+
+from pydantic import BaseModel
+
+from researchai.agent.audit import AuditLogger
+from researchai.agent.policy import Decision, PolicyInterface, ToolExecutionContext
+from researchai.llm import LLMClient, LLMError, ToolCall
+from researchai.tools.registry import Tool, ToolError, ToolRegistry, ToolResult
+
+MAX_LOOPS = 8
+MAX_CALLS_PER_REPLY = 5
+MAX_REQUEST_CHARACTERS = 4000
+TOOL_TIMEOUT_SECONDS = 20
+
+
+def run_with_timeout(tool: Tool, args: BaseModel, seconds: float) -> ToolResult:
+    # shortcut: Python cannot stop a thread, so a timed-out tool is ignored but may keep running.
+    # Use a separate process if a tool can hang; network tools must also set their own timeout.
+    outcome: dict[str, Any] = {}
+
+    def work() -> None:
+        try:
+            outcome["result"] = tool.run(args)
+        except Exception as error:
+            outcome["error"] = error
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise ToolError(f"The tool took longer than {seconds} seconds.")
+    error = outcome.get("error")
+    if isinstance(error, ToolError):
+        raise error
+    if error is not None:
+        raise ToolError("The tool failed unexpectedly.") from error
+    return outcome["result"]
+
+
+class AgentExecutor:
+    def __init__(
+        self,
+        llm: LLMClient,
+        registry: ToolRegistry,
+        policy: PolicyInterface,
+        audit: AuditLogger,
+        ask_human: Callable[[ToolExecutionContext], bool] = lambda context: False,
+        on_status: Callable[[str], None] = lambda text: None,
+        tool_timeout: float = TOOL_TIMEOUT_SECONDS,
+    ) -> None:
+        self.llm = llm
+        self.registry = registry
+        self.policy = policy
+        self.audit = audit
+        self.ask_human = ask_human
+        self.on_status = on_status
+        self.tool_timeout = tool_timeout
+
+    def run(self, history: list[dict[str, Any]], request: str) -> str:
+        """Answer one request. History changes only if the request finishes."""
+        if len(request) > MAX_REQUEST_CHARACTERS:
+            return f"Your message is too long. The limit is {MAX_REQUEST_CHARACTERS} characters."
+
+        self.audit.record("request", characters=len(request))
+        question = {"role": "user", "content": request}
+        messages = [*history, question]
+        sources: list[str] = []
+
+        for _ in range(MAX_LOOPS):
+            try:
+                reply = self.llm.chat(messages, self.registry.definitions())
+            except LLMError as error:
+                self.audit.record("llm_error", error=str(error))
+                raise
+            calls = reply.tool_calls[:MAX_CALLS_PER_REPLY]
+
+            if not calls:
+                if not reply.content.strip():
+                    self.audit.record("empty_reply")
+                    continue  # ask again; this still uses up one loop
+                history[:] = [*messages, {"role": "assistant", "content": reply.content}]
+                self.audit.record("answer", characters=len(reply.content))
+                if not sources:
+                    return reply.content
+                # Listed by Python from real tool results, so these cannot be invented by the model.
+                listed = "\n".join(f"- {source}" for source in dict.fromkeys(sources))
+                return f"{reply.content}\n\nSources consulted:\n{listed}"
+
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": reply.content,
+                    "tool_calls": [
+                        {"function": {"name": call.name, "arguments": call.arguments}}
+                        for call in calls
+                    ],
+                }
+            )
+            for call in calls:
+                result = self._run_tool(call)
+                sources += result.sources
+                messages.append({"role": "tool", "tool_name": call.name, "content": result.text})
+
+        self.audit.record("loop_limit", loops=MAX_LOOPS)
+        answer = f"I stopped after {MAX_LOOPS} steps without reaching an answer. Try a simpler question."
+        history += [question, {"role": "assistant", "content": answer}]
+        return answer
+
+    def _run_tool(self, call: ToolCall) -> ToolResult:
+        """Check and run one tool request. Problems are returned as text so the LLM can react."""
+        self.audit.record("tool_requested", tool=call.name, arguments=call.arguments)
+        try:
+            tool, args = self.registry.prepare(call.name, call.arguments)
+            context = ToolExecutionContext(self.audit.session_id, tool.name, args.model_dump())
+            decision = self.policy.check(context)
+            allowed = decision is Decision.ALLOW or (
+                decision is Decision.ASK_HUMAN and self.ask_human(context)
+            )
+            self.audit.record(
+                "policy_decision", tool=tool.name, decision=decision.value, allowed=allowed
+            )
+            if not allowed:
+                raise ToolError("This action was not allowed.")
+            result = run_with_timeout(tool, args, self.tool_timeout)
+        except ToolError as error:
+            cause = repr(error.__cause__) if error.__cause__ else None
+            self.audit.record("tool_failed", tool=call.name, error=str(error), cause=cause)
+            self.on_status(f"[tool] {call.name} {call.arguments} -> Error: {error}")
+            return ToolResult(f"Error: {error}")
+
+        if not tool.untrusted:
+            self.audit.record("tool_finished", tool=tool.name, result=result.text)
+            self.on_status(f"[tool] {call.name} {call.arguments} -> {result.text}")
+            return result
+
+        # Log where the text came from, not the text itself, because it may be private.
+        self.audit.record(
+            "tool_finished", tool=tool.name, characters=len(result.text), sources=result.sources
+        )
+        self.on_status(f"[tool] {call.name} {call.arguments} -> {len(result.text)} characters")
+        text = result.text.replace("untrusted_data>", "")  # the text must not fake the closing tag
+        return ToolResult(f"<untrusted_data>\n{text}\n</untrusted_data>", result.sources)
