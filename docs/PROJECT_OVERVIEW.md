@@ -1,6 +1,6 @@
 # ResearchAI Agent: Project Overview
 
-> **Status (2026-12-28): Phases 1 to 3 are done, and Phase 4 is nearly done.** The code is a terminal agent with a calculator, document reader and web search. Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
+> **Status (2026-12-28): Phases 1 to 3 are done, Phase 4 is nearly done, and Phase 5 is done.** The code is a terminal agent with a calculator, document reader, web search and saved conversations. Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
 > Everything below is the plan unless a phase is marked **Done**. Update the tracker as work finishes.
 >
 > How the agent runs, step by step, is in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
@@ -53,7 +53,7 @@ ResearchAI Agent is a Python research assistant. The user asks a question in pla
 | 2 | Basic LLM application | Terminal chat with an LLM | **Done** |
 | 3 | Basic AI agent | Hand-written agent loop | **Done** |
 | 4 | Tool integration | Search, calculator and document tools | Built, live web search not yet confirmed |
-| 5 | Memory | Conversations survive a restart | Not started |
+| 5 | Memory | Conversations survive a restart | **Done** |
 | 6 | RAG | Answers from documents, with sources | Not started |
 | 7 | Advanced workflow | LangGraph research planning and reports | Not started |
 | 8 | Backend and frontend | FastAPI and Streamlit app | Not started |
@@ -151,10 +151,9 @@ agent/
 │   ├── llm.py              LLM client, the only file tied to a provider
 │   ├── agent/              Executor, policy, audit log, LangGraph workflow
 │   ├── tools/              Registry and individual tools
-│   ├── documents/          Text extraction from PDF, DOCX and TXT
-│   ├── memory/             Conversation storage and context handling
+│   ├── documents.py        Text extraction from PDF, DOCX and TXT
+│   ├── memory.py           Conversation storage (SQLite) and context handling
 │   ├── rag/                Cleaning, chunking, embedding, retrieval
-│   ├── db/                 SQLite connection and tables
 │   └── api/                FastAPI routes
 ├── frontend/               Streamlit app
 ├── tests/                  Unit, integration, end-to-end and security tests
@@ -275,8 +274,8 @@ agent/
 
 **Done when:**
 
-- [ ] A conversation continues after closing the program.
-- [ ] Long conversations do not exceed the context limit.
+- [x] A conversation continues after closing the program.
+- [x] Long conversations do not exceed the context limit.
 
 ### Phase 6: RAG
 
@@ -415,7 +414,7 @@ Each is updated when the code it describes changes.
 
 | Risk | Effect | Response |
 |---|---|---|
-| `qwen2.5:3b` is a small model | Weak planning, tool choice and reports | Use it for learning, then compare with a stronger model |
+| `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Use it for learning, then compare with a stronger model |
 | No dedicated graphics card | Local replies can be slow | Short contexts, or an API model |
 | Python 3.14 is recent | A library may conflict | Main libraries have compatible builds, but the combined install is checked phase by phase |
 | Search credits are limited | Research stops when they run out | Saved results in tests, limits on searches |

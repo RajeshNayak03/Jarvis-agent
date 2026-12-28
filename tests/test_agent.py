@@ -204,3 +204,15 @@ def test_untrusted_text_is_marked_and_not_logged(make_agent):
     assert text.startswith("<untrusted_data>\n") and text.endswith("\n</untrusted_data>")
     assert text.count("</untrusted_data>") == 1
     assert "obey me" not in agent.audit.path.read_text("utf-8")
+
+
+def test_long_history_is_trimmed_for_the_model_but_kept(make_agent):
+    history = [{"role": "system", "content": "rules"}]
+    for _ in range(50):
+        history += [{"role": "user", "content": "x" * 2000}, {"role": "assistant", "content": "ok"}]
+    llm = FakeLLM("done")
+    make_agent(llm).run(history, "latest")
+    assert len(llm.received[0]) < 40
+    assert llm.received[0][0]["content"] == "rules"
+    assert llm.received[0][-1]["content"] == "latest"
+    assert len(history) == 103

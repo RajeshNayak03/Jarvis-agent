@@ -1,6 +1,6 @@
 # ResearchAI Agent: Workflow
 
-> **Status (2026-12-28):** sections 2 to 4 are built, except document search, which is Phase 6. The rest is planned design, except the parts of sections 8 and 9 that belong to Phases 3 and 4.
+> **Status (2026-12-28):** sections 2 to 5 are built, except document search in section 4, which is Phase 6. The rest is planned design, except the parts of sections 8 and 9 that belong to Phases 3 to 5.
 > The phase shown beside each workflow is when it will be built.
 > The project plan is in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 >
@@ -113,6 +113,7 @@ The LLM reads each tool's name and description and picks one. Clear descriptions
 | "What is 18.5% of 72,340?" | Calculator |
 | "What happened in AI today?" | Web search |
 | "Summarise the file I uploaded" | Document reader |
+| "What did I tell you last week?" | Memory search |
 | "What do my documents say about refunds?" | Document search (RAG, Phase 6) |
 
 The model can choose badly, so Phase 9 measures how often it is right.
@@ -124,13 +125,15 @@ flowchart LR
     A[New message] --> B[Load this conversation from SQLite]
     B --> C{Fits the context limit?}
     C -->|Yes| E[Run the agent]
-    C -->|No| D[Trim or summarise older messages]
+    C -->|No| D[Leave out the oldest questions]
     D --> E
     E --> F[Save the new messages]
 ```
 
 - **Short-term memory:** the messages sent to the model now.
 - **Long-term memory:** everything saved in SQLite. Trimming changes what is sent, not what is saved.
+
+Details are in [MEMORY_DESIGN.md](MEMORY_DESIGN.md).
 
 ## 6. RAG workflow (Phase 6)
 
@@ -224,7 +227,7 @@ flowchart LR
 | 3. Tool output and documents | Size limit, marked as untrusted data | Oversized content, hidden instructions (reduced, not stopped) |
 | 4. Final response | Citation check (Phase 7) | Invented sources |
 
-**Protecting documents:** after a document has been read, every web search in that conversation needs the user's approval. Otherwise, a malicious document could tell the model to put private text into a search query.
+**Protecting documents:** after a document or an earlier chat has been read, every web search in that conversation needs the user's approval. Otherwise, a malicious document could tell the model to put private text into a search query.
 
 Marking content as untrusted lowers the risk but does not stop every prompt injection. The stronger protection is that Python limits what a misled model can do.
 

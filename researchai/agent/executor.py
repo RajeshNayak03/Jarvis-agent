@@ -8,10 +8,12 @@ from pydantic import BaseModel
 
 from researchai.agent.audit import AuditLogger
 from researchai.agent.policy import Decision, PolicyInterface, ToolExecutionContext
-from researchai.llm import LLMClient, LLMError, ToolCall
+from researchai.llm import CONTEXT_TOKENS, LLMClient, LLMError, ToolCall
+from researchai.memory import fit_context
 from researchai.tools.registry import Tool, ToolError, ToolRegistry, ToolResult
 
 MAX_LOOPS = 8
+MAX_MESSAGE_TOKENS = CONTEXT_TOKENS - 2000  # leaves room for the tool list and the reply
 MAX_CALLS_PER_REPLY = 5
 MAX_REQUEST_CHARACTERS = 4000
 TOOL_TIMEOUT_SECONDS = 20
@@ -72,7 +74,9 @@ class AgentExecutor:
 
         for _ in range(MAX_LOOPS):
             try:
-                reply = self.llm.chat(messages, self.registry.definitions())
+                reply = self.llm.chat(
+                    fit_context(messages, MAX_MESSAGE_TOKENS), self.registry.definitions()
+                )
             except LLMError as error:
                 self.audit.record("llm_error", error=str(error))
                 raise

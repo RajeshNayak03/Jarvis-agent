@@ -33,6 +33,8 @@ Type a question and press Enter. Type `exit` to stop.
 
 **Documents:** put PDF, DOCX or TXT files in `data/uploads`, then ask about them by name.
 
+**Saved chats:** at the start, type a number to continue a recent chat, or press Enter for a new one. Chats are stored unencrypted in `data/memory.db`. To erase all of them, close the program and delete that file.
+
 **Web search:** create a free key at [tavily.com](https://tavily.com) and set `TAVILY_API_KEY` in `.env`. Without a key, search uses Tavily's shared free mode, which often refuses requests.
 
 ## Test

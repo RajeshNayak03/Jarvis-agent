@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 DATA_DIR = Path(__file__).parent.parent / "data"
 AUDIT_FILE = DATA_DIR / "audit.jsonl"
 UPLOADS_DIR = DATA_DIR / "uploads"
+MEMORY_FILE = DATA_DIR / "memory.db"
 
 
 class ConfigError(Exception):
