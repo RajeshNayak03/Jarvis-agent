@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from researchai.documents import SUPPORTED_TYPES, DocumentError, extract_text
+from researchai.documents import DocumentError, extract_text, list_documents
 from researchai.tools.registry import Tool, ToolError, ToolResult
 
 PART_CHARACTERS = 4000  # long documents are read in parts so they fit in the model's context
@@ -16,17 +16,16 @@ class ReadDocumentArgs(BaseModel):
     filename: str = Field(min_length=1, max_length=255, description="File name, for example report.pdf")
     part: int = Field(default=1, ge=1, description="Leave out to read from the start.")
 
+    @field_validator("part", mode="before")
+    @classmethod
+    def _empty_means_start(cls, value: object) -> object:
+        return 1 if value is None else value  # small models send null
+
 
 def document_reader_tool(uploads: Path) -> Tool:
     def read(args: ReadDocumentArgs) -> ToolResult:
         # Choosing from the real file list means "../.env" or "C:/secret.txt" can never match.
-        files = {
-            path.name.lower(): path
-            for path in uploads.iterdir()
-            if path.is_file()
-            and path.suffix.lower() in SUPPORTED_TYPES
-            and path.resolve().parent == uploads.resolve()  # refuses links to files elsewhere
-        }
+        files = {name.lower(): path for name, path in list_documents(uploads).items()}
         path = files.get(args.filename.lower())
         if path is None:
             available = ", ".join(sorted(file.name for file in files.values())) or "none"
@@ -45,7 +44,7 @@ def document_reader_tool(uploads: Path) -> Tool:
     return Tool(
         name="read_document",
         description=(
-            "Reads a PDF, DOCX or TXT document the user uploaded. "
+            "Reads one whole document from the start. Use it only to summarise or show a named file. "
             "If you do not know the file name, guess one and the available names are returned."
         ),
         args_model=ReadDocumentArgs,

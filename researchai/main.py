@@ -3,16 +3,19 @@
 import sqlite3
 import sys
 import uuid
+from collections.abc import Callable
 from datetime import date
 
 from researchai.agent.audit import AuditLogger
-from researchai.agent.executor import AgentExecutor
+from researchai.agent.executor import AgentExecutor, Answer
 from researchai.agent.policy import DefaultPolicy, ToolExecutionContext
-from researchai.config import AUDIT_FILE, MEMORY_FILE, UPLOADS_DIR, ConfigError, Settings, load_settings
-from researchai.llm import LLMClient, LLMError
+from researchai.config import AUDIT_FILE, INDEX_FILE, MEMORY_FILE, UPLOADS_DIR, ConfigError, Settings, load_settings
+from researchai.llm import LLMClient, LLMError, ToolCall
 from researchai.memory import ConversationStore, Message
+from researchai.rag import DocumentIndex
 from researchai.tools.calculator import calculator
 from researchai.tools.document_reader import document_reader_tool
+from researchai.tools.document_search import MAX_QUESTION_CHARACTERS, document_search_tool
 from researchai.tools.memory_search import memory_search_tool
 from researchai.tools.registry import ToolRegistry
 from researchai.tools.web_search import web_search_tool
@@ -23,7 +26,9 @@ SYSTEM_PROMPT = (
     "Always answer in one sentence. "
     "Use the calculator tool for every calculation, and never calculate in your head. "
     "Use web_search for news, recent events and facts you are not sure about. "
-    "Use read_document when the user mentions a document or file. "
+    "Use search_documents for any question that the user's documents or files may answer. "
+    "Use read_document only to summarise or show a whole file. "
+    "Answer document questions only from the passages found, and say so if they lack the answer. "
     "Use search_memory when the user asks about something this conversation does not contain, "
     "such as their name or an earlier chat. "
     "Do not use a tool for greetings or simple explanations. "
@@ -55,7 +60,41 @@ def choose_conversation(store: ConversationStore) -> int | None:
         print(f"Please type a number from 1 to {len(recent)}, or just press Enter.")
 
 
-def chat_loop(agent: AgentExecutor, store: ConversationStore, conversation_id: int | None) -> None:
+def look_in_documents(index: DocumentIndex, request: str) -> ToolCall | None:
+    """Search the documents for every question, because small models often forget to.
+
+    Returns None when nothing matches, so unrelated chats do not count as reading private text.
+    """
+    question = request[:MAX_QUESTION_CHARACTERS]
+    if len(question) < 2 or not index.names() or not index.search(question):
+        return None
+    return ToolCall("search_documents", {"question": question})
+
+
+def update_documents(index: DocumentIndex) -> None:
+    try:
+        index.sync(UPLOADS_DIR, print)
+    except LLMError as error:
+        print(f"Warning: new documents cannot be searched yet. {error}")
+
+
+def show(answer: Answer) -> None:
+    print(f"ResearchAI: {answer.text}\n")
+    if answer.sources:
+        print("Sources consulted:")
+        for source in answer.sources:
+            print(f"- {source}")
+        print()
+    else:
+        print("(No documents or web pages were used.)\n")
+
+
+def chat_loop(
+    agent: AgentExecutor,
+    store: ConversationStore,
+    conversation_id: int | None,
+    before_question: Callable[[], None] = lambda: None,
+) -> None:
     saved = store.load(conversation_id) if conversation_id is not None else []
     for message in saved[-1:]:
         print(f"Last answer: {message['content']}\n")
@@ -69,12 +108,13 @@ def chat_loop(agent: AgentExecutor, store: ConversationStore, conversation_id: i
             print("Please type a question, or 'exit' to stop.")
             continue
 
+        before_question()
         try:
             answer = agent.run(history, text)
         except LLMError as error:
             print(f"Error: {error}")
             continue
-        print(f"ResearchAI: {answer}\n")
+        show(answer)
 
         if len(history) > unsaved:
             try:
@@ -95,21 +135,32 @@ def main() -> int:
     store = ConversationStore(MEMORY_FILE)
     print(f"Model: {settings.model}. Type 'exit' to stop.")
     print(f"Documents folder: {UPLOADS_DIR}\n")
+    llm = LLMClient(settings)
+    index = DocumentIndex(INDEX_FILE, llm.embed)
     try:
+        update_documents(index)
         conversation_id = choose_conversation(store)
         history = store.load(conversation_id) if conversation_id is not None else []
-        chat_loop(make_agent(settings, store, history), store, conversation_id)
+        agent = make_agent(settings, llm, store, index, history)
+        chat_loop(agent, store, conversation_id, lambda: update_documents(index))
     except (EOFError, KeyboardInterrupt):  # Ctrl+Z then Enter, or Ctrl+C
         print()
     print("Goodbye!")
     return 0
 
 
-def make_agent(settings: Settings, store: ConversationStore, history: list[Message]) -> AgentExecutor:
+def make_agent(
+    settings: Settings,
+    llm: LLMClient,
+    store: ConversationStore,
+    index: DocumentIndex,
+    history: list[Message],
+) -> AgentExecutor:
     return AgentExecutor(
-        llm=LLMClient(settings),
+        llm=llm,
         registry=ToolRegistry(
             calculator,
+            document_search_tool(index),
             document_reader_tool(UPLOADS_DIR),
             web_search_tool(settings.tavily_api_key),
             memory_search_tool(store),
@@ -118,6 +169,7 @@ def make_agent(settings: Settings, store: ConversationStore, history: list[Messa
         audit=AuditLogger(AUDIT_FILE, session_id=uuid.uuid4().hex[:8]),
         ask_human=ask_in_terminal,
         on_status=print,
+        first_step=lambda request: look_in_documents(index, request),
     )
 
 

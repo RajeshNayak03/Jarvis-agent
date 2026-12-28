@@ -6,7 +6,7 @@ For Windows and PowerShell. Tested with Python 3.14.6 and Ollama.
 
 - [Python 3.14](https://www.python.org/downloads/)
 - [Git](https://git-scm.com/downloads)
-- [Ollama](https://ollama.com/download), running, with the model: `ollama pull qwen2.5:3b` (about 1.9 GB)
+- [Ollama](https://ollama.com/download), running, with two models: `ollama pull qwen2.5:3b` (about 1.9 GB, for chat) and `ollama pull nomic-embed-text` (about 270 MB, for document search)
 
 No payment is needed. Web search works best with a free Tavily API key.
 
@@ -31,7 +31,7 @@ python -m researchai.main
 
 Type a question and press Enter. Type `exit` to stop.
 
-**Documents:** put PDF, DOCX or TXT files in `data/uploads`, then ask about them by name.
+**Documents:** put PDF, DOCX or TXT files in `data/uploads`, then just ask your question. New files are prepared automatically before your next question. A long document can take several minutes the first time.
 
 **Saved chats:** at the start, type a number to continue a recent chat, or press Enter for a new one. Chats are stored unencrypted in `data/memory.db`. To erase all of them, close the program and delete that file.
 
@@ -53,6 +53,7 @@ The tests use a fake model and prepared search replies, so they need neither Oll
 | `No module named 'ollama'`, `'dotenv'` or `'pytest'` | Activate the environment, then install the requirements |
 | `No module named 'researchai'` | Run the command from the project folder |
 | `Missing settings` | Copy `.env.example` to `.env` |
+| `new documents cannot be searched yet` | Follow the reason shown. If a model is missing, run `ollama pull nomic-embed-text` |
 | `The search limit is reached` | Try again later, or add a free `TAVILY_API_KEY` to `.env` |
 | `The search key was rejected` | Check `TAVILY_API_KEY` in `.env` |
 | `... has no readable text` | The file is empty or a scanned image, which needs text recognition (OCR). That is not supported |

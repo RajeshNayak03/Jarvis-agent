@@ -1,6 +1,6 @@
 # ResearchAI Agent: Project Overview
 
-> **Status (2026-12-28): Phases 1 to 3 are done, Phase 4 is nearly done, and Phase 5 is done.** The code is a terminal agent with a calculator, document reader, web search and saved conversations. Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
+> **Status (2026-12-28): Phases 1 to 3 are done, Phase 4 is nearly done, and Phases 5 and 6 are done.** The code is a terminal agent that answers from documents, with a calculator, web search and saved conversations. Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
 > Everything below is the plan unless a phase is marked **Done**. Update the tracker as work finishes.
 >
 > How the agent runs, step by step, is in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
@@ -54,7 +54,7 @@ ResearchAI Agent is a Python research assistant. The user asks a question in pla
 | 3 | Basic AI agent | Hand-written agent loop | **Done** |
 | 4 | Tool integration | Search, calculator and document tools | Built, live web search not yet confirmed |
 | 5 | Memory | Conversations survive a restart | **Done** |
-| 6 | RAG | Answers from documents, with sources | Not started |
+| 6 | RAG | Answers from documents, with sources | **Done** |
 | 7 | Advanced workflow | LangGraph research planning and reports | Not started |
 | 8 | Backend and frontend | FastAPI and Streamlit app | Not started |
 | 9 | Testing and evaluation | Measured quality and a security baseline | Not started |
@@ -72,7 +72,8 @@ A phase starts only when the one before it meets its "Done when" list.
 | Web search | Tavily | Built for agents | 1,000 free credits a month with a free API key | Phase 4 |
 | Document reading | pypdf, python-docx | Simple text extraction | Free | Phase 4 |
 | Database | SQLite | Built into Python, no server | Free | Phase 5 |
-| Vector database | Chroma | Runs locally | Free | Phase 6 |
+| Embeddings | Ollama with `nomic-embed-text` | Local, uses what is already installed | Free | Phase 6 |
+| Vector storage | SQLite | Chroma was the first choice, but Windows Application Control blocks one of its files | Free | Phase 6 |
 | Workflow framework | LangGraph, with LangChain only where it helps | Stateful multi-step work | Free | Phase 7 |
 | Backend | FastAPI | Request validation and automatic API docs | Free | Phase 8 |
 | Frontend | Streamlit | Quick UI in Python | Free | Phase 8 |
@@ -100,7 +101,7 @@ flowchart TD
     REG --> CALC[Calculator]
     REG --> DOC[Document reader]
     REG --> RET[Document search]
-    RET --> VDB[(Chroma)]
+    RET --> VDB[(SQLite with embeddings)]
     EX --> LOG[AuditLogger]
 ```
 
@@ -153,7 +154,8 @@ agent/
 │   ├── tools/              Registry and individual tools
 │   ├── documents.py        Text extraction from PDF, DOCX and TXT
 │   ├── memory.py           Conversation storage (SQLite) and context handling
-│   ├── rag/                Cleaning, chunking, embedding, retrieval
+│   ├── database.py         Opens SQLite files safely
+│   ├── rag.py              Cleaning, chunking, embedding, retrieval
 │   └── api/                FastAPI routes
 ├── frontend/               Streamlit app
 ├── tests/                  Unit, integration, end-to-end and security tests
@@ -281,7 +283,7 @@ agent/
 
 **Goal:** answer from documents and show where the answer came from.
 
-**Build:** ingestion, extraction, cleaning, chunking, embeddings, Chroma storage, similarity search, context building, grounded answers, source labels.
+**Build:** ingestion, extraction, cleaning, chunking, embeddings, SQLite storage, similarity search, context building, grounded answers, source labels.
 
 **Learn:** embeddings, similarity, chunk size and overlap, and why retrieval can fail.
 
@@ -289,9 +291,9 @@ agent/
 
 **Done when:**
 
-- [ ] Answers name the source document, and the page for PDFs.
-- [ ] The agent says when the documents do not contain the answer.
-- [ ] Document evidence is clearly separated from the model's general knowledge.
+- [x] Answers name the source document, and the page for PDFs.
+- [x] The agent says when the documents do not contain the answer.
+- [x] Document evidence is clearly separated from the model's general knowledge.
 
 ### Phase 7: Advanced agent workflow
 
@@ -417,6 +419,7 @@ Each is updated when the code it describes changes.
 | `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Use it for learning, then compare with a stronger model |
 | No dedicated graphics card | Local replies can be slow | Short contexts, or an API model |
 | Python 3.14 is recent | A library may conflict | Main libraries have compatible builds, but the combined install is checked phase by phase |
+| Windows Application Control blocks some libraries | Chroma cannot run. LangGraph or Streamlit may have the same problem | Test each library before building on it, and use an alternative if blocked |
 | Search credits are limited | Research stops when they run out | Saved results in tests, limits on searches |
 | Web sources can be wrong | Incorrect findings | Compare sources and state limitations |
 | Prompt injection | Agent may be misled | Basic controls, with remaining weaknesses recorded in Phase 9 |

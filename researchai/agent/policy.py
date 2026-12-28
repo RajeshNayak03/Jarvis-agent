@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Protocol
 
-PRIVATE_TOOLS = {"read_document", "search_memory"}  # their results may contain private text
+# Their results may contain private text
+PRIVATE_TOOLS = {"read_document", "search_documents", "search_memory"}
 
 
 @dataclass(frozen=True)

@@ -77,6 +77,7 @@ def test_long_document_is_read_in_parts(uploads):
     (uploads / "long.txt").write_text("a" * PART_CHARACTERS + "END")
     assert "END" not in read(uploads, "long.txt").text
     assert read(uploads, "long.txt", part=2).text == "long.txt (part 2 of 2)\nEND"
+    assert read(uploads, "long.txt", part=None).sources == ["long.txt (part 1 of 2)"]
     assert read(uploads, "long.txt", part=9).sources == ["long.txt (part 2 of 2)"]
 
 

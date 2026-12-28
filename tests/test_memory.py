@@ -94,7 +94,7 @@ def test_current_question_keeps_its_newest_tool_result():
     assert messages[3]["content"] == "a" * 900
 
 
-@pytest.mark.parametrize("name", ["read_document", "search_memory"])
+@pytest.mark.parametrize("name", ["read_document", "search_documents", "search_memory"])
 def test_continued_conversation_still_protects_private_text(name):
     search = ToolExecutionContext("s", "web_search", {"query": "x"})
     assert DefaultPolicy([user("hi")]).check(search) is Decision.ALLOW

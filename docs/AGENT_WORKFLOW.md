@@ -1,6 +1,6 @@
 # ResearchAI Agent: Workflow
 
-> **Status (2026-12-28):** sections 2 to 5 are built, except document search in section 4, which is Phase 6. The rest is planned design, except the parts of sections 8 and 9 that belong to Phases 3 to 5.
+> **Status (2026-12-28):** sections 2 to 6 are built. The rest is planned design, except the parts of sections 8 and 9 that belong to Phases 3 to 6.
 > The phase shown beside each workflow is when it will be built.
 > The project plan is in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 >
@@ -112,9 +112,9 @@ The LLM reads each tool's name and description and picks one. Clear descriptions
 | "Explain what a loop is" | No tool |
 | "What is 18.5% of 72,340?" | Calculator |
 | "What happened in AI today?" | Web search |
-| "Summarise the file I uploaded" | Document reader |
+| "Summarise the file I uploaded" | Document reader, or document search for a specific question |
 | "What did I tell you last week?" | Memory search |
-| "What do my documents say about refunds?" | Document search (RAG, Phase 6) |
+| "What do my documents say about refunds?" | Document search. Python also does this itself before every question (section 6) |
 
 The model can choose badly, so Phase 9 measures how often it is right.
 
@@ -141,12 +141,12 @@ Details are in [MEMORY_DESIGN.md](MEMORY_DESIGN.md).
 
 ```mermaid
 flowchart LR
-    A[Upload] --> B[Check type and size]
+    A[File in data/uploads] --> B[Check type and size]
     B --> C[Extract text]
     C --> D[Clean]
     D --> E[Split into chunks]
     E --> F[Create embeddings]
-    F --> G[(Chroma)]
+    F --> G[(SQLite)]
 ```
 
 **Part B: answering a question**
@@ -154,14 +154,16 @@ flowchart LR
 ```mermaid
 flowchart TD
     A[Question] --> B[Create its embedding]
-    B --> C[Find similar chunks in Chroma]
+    B --> C[Compare with every stored chunk]
     C --> D{Relevant chunks found?}
-    D -->|No| E[Say the documents do not contain the answer]
+    D -->|No| E[The model answers without document evidence]
     D -->|Yes| F[Give the chunks and source labels to the LLM]
     F --> G[Answer with document and page]
 ```
 
 An **embedding** is a list of numbers representing meaning. Texts with similar meanings have similar numbers, so the search can match ideas and not only exact words.
+
+Python starts this search for **every** question, because the small model often forgets to. Details are in [RAG_ARCHITECTURE.md](RAG_ARCHITECTURE.md).
 
 ## 7. Research and report workflow (Phase 7)
 

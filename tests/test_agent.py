@@ -6,7 +6,7 @@ from fakes import FakeLLM, asks_for
 from pydantic import BaseModel
 
 from researchai.agent.audit import AuditLogger
-from researchai.agent.executor import MAX_CALLS_PER_REPLY, MAX_LOOPS, AgentExecutor
+from researchai.agent.executor import MAX_CALLS_PER_REPLY, MAX_LOOPS, AgentExecutor, Answer
 from researchai.agent.policy import DefaultPolicy, Decision
 from researchai.llm import LLMError, LLMReply, ToolCall
 from researchai.tools.calculator import calculator
@@ -54,7 +54,7 @@ def test_tool_result_goes_back_to_the_model(make_agent):
     llm = FakeLLM(CALCULATE, "It is 442373772.")
     history = []
     agent = make_agent(llm)
-    assert agent.run(history, "What is 48273 * 9164?") == "It is 442373772."
+    assert agent.run(history, "What is 48273 * 9164?").text == "It is 442373772."
     assert tool_result(llm) == "442373772"
     assert [m["role"] for m in history] == ["user", "assistant", "tool", "assistant"]
     assert [e["event"] for e in audit_events(agent)] == [
@@ -64,7 +64,7 @@ def test_tool_result_goes_back_to_the_model(make_agent):
 
 def test_no_tool_needed(make_agent):
     llm = FakeLLM("Hello!")
-    assert make_agent(llm).run([], "Hi") == "Hello!"
+    assert make_agent(llm).run([], "Hi").text == "Hello!"
     assert len(llm.received) == 1
 
 
@@ -87,7 +87,7 @@ def test_endless_tool_requests_stop(make_agent):
     llm = FakeLLM(*[CALCULATE] * (MAX_LOOPS + 5))
     history = []
     agent = make_agent(llm)
-    assert "stopped after" in agent.run(history, "Loop forever")
+    assert "stopped after" in agent.run(history, "Loop forever").text
     assert len(llm.received) == MAX_LOOPS
     assert [m["role"] for m in history] == ["user", "assistant"]
     assert audit_events(agent)[-1]["event"] == "loop_limit"
@@ -100,7 +100,7 @@ def test_too_many_calls_in_one_reply_are_cut(make_agent):
 
 
 def test_empty_reply_is_asked_again(make_agent):
-    assert make_agent(FakeLLM("", "Better.")).run([], "Hi") == "Better."
+    assert make_agent(FakeLLM("", "Better.")).run([], "Hi").text == "Better."
 
 
 @pytest.mark.parametrize(
@@ -151,7 +151,7 @@ def test_model_failure_leaves_history_unchanged(make_agent):
 
 def test_oversized_request_is_not_sent(make_agent):
     llm = FakeLLM()
-    assert "too long" in make_agent(llm).run([], "x" * 4001)
+    assert "too long" in make_agent(llm).run([], "x" * 4001).text
     assert llm.received == []
 
 
@@ -173,7 +173,7 @@ def test_search_is_free_before_a_document_is_read(make_agent):
     ran = []
     answer = make_agent(FakeLLM(asks_for("web_search"), "News."), searcher(ran)).run([], "News?")
     assert ran == [True]
-    assert answer == "News.\n\nSources consulted:\n- https://example.com"
+    assert answer == Answer("News.", ["https://example.com"])
 
 
 @pytest.mark.parametrize("approved", [True, False])
@@ -216,3 +216,13 @@ def test_long_history_is_trimmed_for_the_model_but_kept(make_agent):
     assert llm.received[0][0]["content"] == "rules"
     assert llm.received[0][-1]["content"] == "latest"
     assert len(history) == 103
+
+
+def test_first_step_runs_before_the_model(make_agent):
+    llm = FakeLLM("From your notes.")
+    history = []
+    agent = make_agent(llm, reader("the answer"), first_step=lambda text: ToolCall("read_document", {}))
+    assert agent.run(history, "Question") == Answer("From your notes.", ["notes.txt"])
+    assert "the answer" in llm.received[0][-1]["content"]
+    assert [m["role"] for m in history] == ["user", "assistant", "tool", "assistant"]
+    assert "policy_decision" in [event["event"] for event in audit_events(agent)]

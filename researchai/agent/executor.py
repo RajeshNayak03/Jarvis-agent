@@ -2,13 +2,14 @@
 
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel
 
 from researchai.agent.audit import AuditLogger
 from researchai.agent.policy import Decision, PolicyInterface, ToolExecutionContext
-from researchai.llm import CONTEXT_TOKENS, LLMClient, LLMError, ToolCall
+from researchai.llm import CONTEXT_TOKENS, LLMClient, LLMError, LLMReply, ToolCall
 from researchai.memory import fit_context
 from researchai.tools.registry import Tool, ToolError, ToolRegistry, ToolResult
 
@@ -17,6 +18,13 @@ MAX_MESSAGE_TOKENS = CONTEXT_TOKENS - 2000  # leaves room for the tool list and 
 MAX_CALLS_PER_REPLY = 5
 MAX_REQUEST_CHARACTERS = 4000
 TOOL_TIMEOUT_SECONDS = 20
+
+
+@dataclass(frozen=True)
+class Answer:
+    text: str
+    # Collected by Python from real tool results, so the model cannot invent them.
+    sources: list[str] = field(default_factory=list)
 
 
 def run_with_timeout(tool: Tool, args: BaseModel, seconds: float) -> ToolResult:
@@ -52,6 +60,7 @@ class AgentExecutor:
         audit: AuditLogger,
         ask_human: Callable[[ToolExecutionContext], bool] = lambda context: False,
         on_status: Callable[[str], None] = lambda text: None,
+        first_step: Callable[[str], ToolCall | None] = lambda request: None,
         tool_timeout: float = TOOL_TIMEOUT_SECONDS,
     ) -> None:
         self.llm = llm
@@ -60,17 +69,24 @@ class AgentExecutor:
         self.audit = audit
         self.ask_human = ask_human
         self.on_status = on_status
+        self.first_step = first_step  # a tool call Python makes itself, before asking the LLM
         self.tool_timeout = tool_timeout
 
-    def run(self, history: list[dict[str, Any]], request: str) -> str:
+    def run(self, history: list[dict[str, Any]], request: str) -> Answer:
         """Answer one request. History changes only if the request finishes."""
         if len(request) > MAX_REQUEST_CHARACTERS:
-            return f"Your message is too long. The limit is {MAX_REQUEST_CHARACTERS} characters."
+            return Answer(
+                f"Your message is too long. The limit is {MAX_REQUEST_CHARACTERS} characters."
+            )
 
         self.audit.record("request", characters=len(request))
         question = {"role": "user", "content": request}
         messages = [*history, question]
         sources: list[str] = []
+
+        first_call = self.first_step(request)
+        if first_call:
+            self._use_tools(LLMReply("", [first_call]), messages, sources)
 
         for _ in range(MAX_LOOPS):
             try:
@@ -80,39 +96,40 @@ class AgentExecutor:
             except LLMError as error:
                 self.audit.record("llm_error", error=str(error))
                 raise
-            calls = reply.tool_calls[:MAX_CALLS_PER_REPLY]
 
-            if not calls:
+            if not reply.tool_calls:
                 if not reply.content.strip():
                     self.audit.record("empty_reply")
                     continue  # ask again; this still uses up one loop
                 history[:] = [*messages, {"role": "assistant", "content": reply.content}]
                 self.audit.record("answer", characters=len(reply.content))
-                if not sources:
-                    return reply.content
-                # Listed by Python from real tool results, so these cannot be invented by the model.
-                listed = "\n".join(f"- {source}" for source in dict.fromkeys(sources))
-                return f"{reply.content}\n\nSources consulted:\n{listed}"
+                return Answer(reply.content, list(dict.fromkeys(sources)))
 
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": reply.content,
-                    "tool_calls": [
-                        {"function": {"name": call.name, "arguments": call.arguments}}
-                        for call in calls
-                    ],
-                }
-            )
-            for call in calls:
-                result = self._run_tool(call)
-                sources += result.sources
-                messages.append({"role": "tool", "tool_name": call.name, "content": result.text})
+            self._use_tools(reply, messages, sources)
 
         self.audit.record("loop_limit", loops=MAX_LOOPS)
         answer = f"I stopped after {MAX_LOOPS} steps without reaching an answer. Try a simpler question."
         history += [question, {"role": "assistant", "content": answer}]
-        return answer
+        return Answer(answer)
+
+    def _use_tools(
+        self, reply: LLMReply, messages: list[dict[str, Any]], sources: list[str]
+    ) -> None:
+        """Run the requested tools, adding the requests, results and sources to the lists."""
+        calls = reply.tool_calls[:MAX_CALLS_PER_REPLY]
+        messages.append(
+            {
+                "role": "assistant",
+                "content": reply.content,
+                "tool_calls": [
+                    {"function": {"name": call.name, "arguments": call.arguments}} for call in calls
+                ],
+            }
+        )
+        for call in calls:
+            result = self._run_tool(call)
+            sources += result.sources
+            messages.append({"role": "tool", "tool_name": call.name, "content": result.text})
 
     def _run_tool(self, call: ToolCall) -> ToolResult:
         """Check and run one tool request. Problems are returned as text so the LLM can react."""

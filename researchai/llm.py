@@ -1,5 +1,7 @@
 """The only file that knows which LLM provider we use."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,6 +11,7 @@ import ollama
 from researchai.config import Settings
 
 TIMEOUT_SECONDS = 120
+EMBED_MODEL = "nomic-embed-text"  # turns text into numbers for document search
 CONTEXT_TOKENS = 8192  # how much text the model can see at once
 
 
@@ -37,13 +40,31 @@ class LLMClient:
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMReply:
         """Send the whole conversation and the tool list, and return the model's reply."""
-        try:
+        with self._clear_errors():
             reply = self._client.chat(
                 model=self.settings.model,
                 messages=messages,
                 tools=tools,
                 options={"num_ctx": CONTEXT_TOKENS},
             )
+        calls = [
+            ToolCall(call.function.name, dict(call.function.arguments))
+            for call in reply.message.tool_calls or []
+        ]
+        return LLMReply(reply.message.content or "", calls)
+
+    def embed(self, texts: list[str], query: bool = False) -> list[list[float]]:
+        """Turn each text into a list of numbers that represents its meaning."""
+        prefix = "search_query: " if query else "search_document: "  # this model expects these
+        with self._clear_errors():
+            reply = self._client.embed(model=EMBED_MODEL, input=[prefix + text for text in texts])
+        return [list(embedding) for embedding in reply.embeddings]
+
+    @contextmanager
+    def _clear_errors(self) -> Iterator[None]:
+        """Turn technical problems into messages a user can act on."""
+        try:
+            yield
         except ConnectionError as error:
             raise LLMError(
                 f"Cannot reach Ollama at {self.settings.host}. Open the Ollama app and try again."
@@ -51,14 +72,9 @@ class LLMClient:
         except ollama.ResponseError as error:
             raise LLMError(
                 f"Ollama returned an error: {error.error}. "
-                "Run 'ollama list' to see which models are installed."
+                "If a model is missing, install it with 'ollama pull' and its name."
             ) from error
         except httpx.TimeoutException as error:
             raise LLMError(f"The model took longer than {TIMEOUT_SECONDS} seconds. Try again.") from error
         except httpx.HTTPError as error:
             raise LLMError(f"The connection to Ollama failed: {error}") from error
-        calls = [
-            ToolCall(call.function.name, dict(call.function.arguments))
-            for call in reply.message.tool_calls or []
-        ]
-        return LLMReply(reply.message.content or "", calls)

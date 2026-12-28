@@ -2,12 +2,11 @@
 
 import json
 import re
-import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from researchai.database import connect
 
 Message = dict[str, Any]
 
@@ -35,24 +34,13 @@ class ConversationStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with connect(self.path) as db:
             db.executescript(SCHEMA)
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        # A new connection each time, because tools run in their own thread.
-        db = sqlite3.connect(self.path)
-        try:
-            db.execute("PRAGMA foreign_keys = ON")
-            with db:  # saves everything, or nothing if an error happens
-                yield db
-        finally:
-            db.close()
 
     def save(self, conversation_id: int | None, messages: list[Message]) -> int:
         """Add messages to a conversation, starting a new one if the id is None."""
         now = datetime.now(UTC).isoformat(timespec="seconds")
-        with self._connect() as db:
+        with connect(self.path) as db:
             if conversation_id is None:
                 title = " ".join(messages[0]["content"].split())[:60]
                 conversation_id = db.execute(
@@ -73,7 +61,7 @@ class ConversationStore:
         return conversation_id
 
     def load(self, conversation_id: int) -> list[Message]:
-        with self._connect() as db:
+        with connect(self.path) as db:
             rows = db.execute(
                 "SELECT role, content, extra FROM messages WHERE conversation_id = ? ORDER BY id",
                 (conversation_id,),
@@ -82,7 +70,7 @@ class ConversationStore:
 
     def recent(self, limit: int = 5) -> list[tuple[int, str, str]]:
         """The latest conversations as (id, title, time)."""
-        with self._connect() as db:
+        with connect(self.path) as db:
             return db.execute(
                 "SELECT id, title, updated_at FROM conversations ORDER BY updated_at DESC, id DESC LIMIT ?",
                 (limit,),
@@ -92,7 +80,7 @@ class ConversationStore:
         """Messages sharing the most words with the query, as (role, text, time)."""
         # shortcut: matches words, not meaning, in the last 5000 messages; Phase 6 adds embeddings
         words = {word for word in re.findall(r"\w+", query.casefold()) if len(word) > 2}
-        with self._connect() as db:
+        with connect(self.path) as db:
             rows = db.execute(
                 "SELECT role, content, created_at FROM messages"
                 " WHERE role IN ('user', 'assistant') AND content != '' ORDER BY id DESC LIMIT 5000"

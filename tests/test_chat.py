@@ -146,3 +146,17 @@ def test_failed_save_warns_and_is_retried(monkeypatch, capsys, make_agent, store
     chat_loop(make_agent(FakeLLM("1", "2")), store, None)
     assert "could not be saved: disk full" in capsys.readouterr().out
     assert [m["content"] for m in store.load(1)] == ["one", "1", "two", "2"]
+
+
+def test_embedding_marks_questions_and_passages(monkeypatch):
+    sent = []
+
+    def embed(_self, model, input):
+        sent.extend(input)
+        return SimpleNamespace(embeddings=[[1.0]] * len(input))
+
+    monkeypatch.setattr(ollama.Client, "embed", embed)
+    client = LLMClient(Settings("http://localhost:11434", "x"))
+    assert client.embed(["a", "b"]) == [[1.0], [1.0]]
+    client.embed(["c"], query=True)
+    assert sent == ["search_document: a", "search_document: b", "search_query: c"]
