@@ -11,14 +11,17 @@ from datetime import date
 from researchai.agent.audit import AuditLogger
 from researchai.agent.executor import AgentExecutor, Answer
 from researchai.agent.policy import DefaultPolicy, ToolExecutionContext
+from researchai.clarify import Clarifier
 from researchai.commands import split_request
 from researchai.config import (
     AUDIT_FILE,
+    CORRECTIONS_FILE,
     INDEX_FILE,
     MEMORY_FILE,
     NOTES_DIR,
     REMINDERS_FILE,
     REPORTS_DIR,
+    SCREENSHOTS_DIR,
     UPLOADS_DIR,
     ConfigError,
     Settings,
@@ -32,8 +35,10 @@ from researchai.research import ResearchWorkflow, save_report
 from researchai.tools.apps import google_search_tool, open_app_tool
 from researchai.tools.assistant import assistant_tools
 from researchai.tools.calculator import calculator
+from researchai.tools.computer import computer_tools
 from researchai.tools.document_reader import document_reader_tool
 from researchai.tools.document_search import MAX_QUESTION_CHARACTERS, document_search_tool
+from researchai.tools.media import media_control_tool, play_music_tool
 from researchai.tools.memory_search import memory_search_tool
 from researchai.tools.registry import ToolRegistry
 from researchai.tools.web_search import web_search_tool
@@ -64,6 +69,10 @@ def ask_in_terminal(context: ToolExecutionContext) -> bool:
     print(f"The agent wants to use {context.tool_name} with {context.arguments}")
     print("Private text was read in this chat, so check that this contains nothing private.")
     return input("Allow it? (y/n): ").strip().lower() in {"y", "yes"}
+
+
+def confirm_in_terminal(question: str) -> bool:
+    return input(f"{question} (y/n): ").strip().lower() in {"y", "yes"}
 
 
 def choose_conversation(store: ConversationStore) -> int | None:
@@ -122,7 +131,9 @@ def do_research(workflow: ResearchWorkflow, history: list[Message], request: str
     return report.spoken
 
 
-def do_steps(agent: AgentExecutor, history: list[Message], text: str) -> str:
+def do_steps(
+    agent: AgentExecutor, history: list[Message], text: str, clarifier: Clarifier | None = None
+) -> str:
     """Carry out a request: clear commands at once, everything else through the agent."""
     replies = []
     for step in split_request(text):
@@ -131,6 +142,12 @@ def do_steps(agent: AgentExecutor, history: list[Message], text: str) -> str:
             show(answer)
             replies.append(answer.text)
             continue
+        meant = clarifier.clarify(step) if clarifier else step
+        if meant is None:
+            print("ResearchAI: Okay. Please say it again.\n")
+            replies.append("Okay. Please say it again.")
+            break  # later steps may depend on this one
+        step = meant
         result = agent.run_tool(step, by_user=True).text.removeprefix("Error: ")
         call = {"function": {"name": step.name, "arguments": step.arguments}}
         history += [
@@ -163,6 +180,7 @@ def chat_loop(
     workflow: ResearchWorkflow | None = None,
     listen: Callable[[str], str] | None = None,
     say: Callable[[str], None] = lambda text: None,
+    clarifier: Clarifier | None = None,
 ) -> None:
     saved = store.load(conversation_id) if conversation_id is not None else []
     for message in saved[-1:]:
@@ -184,7 +202,7 @@ def chat_loop(
                 say("I will research that. It takes a few minutes.")
                 reply = do_research(workflow, history, text, research[1][:MAX_TOPIC_CHARACTERS])
             else:
-                reply = do_steps(agent, history, text)
+                reply = do_steps(agent, history, text, clarifier)
         except LLMError as error:
             print(f"Error: {error}")
             say(str(error))
@@ -200,7 +218,7 @@ def chat_loop(
 
 
 def main() -> int:
-    return run_session(None, lambda text: None, ask_in_terminal, choose_conversation)
+    return run_session(None, lambda text: None, ask_in_terminal, choose_conversation, confirm_in_terminal)
 
 
 def warm_up(agent: AgentExecutor) -> None:
@@ -217,6 +235,7 @@ def run_session(
     say: Callable[[str], None],
     ask_human: Callable[[ToolExecutionContext], bool],
     choose: Callable[[ConversationStore], int | None],
+    confirm: Callable[[str], bool],
 ) -> int:
     try:
         settings = load_settings()
@@ -247,7 +266,8 @@ def run_session(
         workflow = ResearchWorkflow(llm, agent, print)
         threading.Thread(target=warm_up, args=(agent,), daemon=True).start()
         chat_loop(
-            agent, store, conversation_id, lambda: update_documents(index), workflow, listen, say
+            agent, store, conversation_id, lambda: update_documents(index), workflow, listen, say,
+            Clarifier(CORRECTIONS_FILE, confirm),
         )
     except (EOFError, KeyboardInterrupt):  # Ctrl+Z then Enter, or Ctrl+C
         print()
@@ -277,7 +297,10 @@ def make_agent(
             memory_search_tool(store),
             open_app_tool,
             google_search_tool,
+            play_music_tool,
+            media_control_tool,
             *assistant_tools(reminders, NOTES_DIR),
+            *computer_tools(SCREENSHOTS_DIR),
         ),
         policy=DefaultPolicy(history),
         audit=AuditLogger(AUDIT_FILE, session_id=uuid.uuid4().hex[:8]),

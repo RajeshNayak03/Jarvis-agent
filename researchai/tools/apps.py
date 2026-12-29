@@ -15,8 +15,11 @@ from researchai.tools.registry import Tool, ToolError, ToolResult
 SITES = {
     "youtube": "https://www.youtube.com",
     "google": "https://www.google.com",
+    "outlook": "https://outlook.live.com",
     "gmail": "https://mail.google.com",
     "google maps": "https://maps.google.com",
+    "calendar": "https://calendar.google.com",
+    "google calendar": "https://calendar.google.com",
     "google drive": "https://drive.google.com",
     "github": "https://github.com",
     "linkedin": "https://www.linkedin.com",
@@ -28,6 +31,8 @@ SITES = {
     "chatgpt": "https://chatgpt.com",
 }
 ALIASES = {"vs code": "visual studio code", "vscode": "visual studio code", "browser": "google chrome"}
+ALIASES |= {"web browser": "google chrome", "google browser": "google chrome"}
+ALIASES |= {"email": "outlook", "mail": "outlook", "emails": "outlook", "my email": "outlook"}
 DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 LIST_APPS = (
     "[Console]::OutputEncoding = [Text.Encoding]::UTF8;"
@@ -73,9 +78,27 @@ def find_app(spoken: str, apps: dict[str, str]) -> str | None:
     return names[close[0]] if close else None
 
 
+def plain_name(spoken: str) -> str:
+    return re.sub(r"^(the|my) | (app|application|website)$", "", spoken.casefold().strip(" .!?"))
+
+
+def app_names() -> list[str]:
+    """Everything that can be opened by name."""
+    return [*installed_apps(), *SITES, *ALIASES]
+
+
+def knows_app(spoken: str) -> bool:
+    name = plain_name(spoken)
+    name = ALIASES.get(name, name)
+    return name in SITES or find_app(name, installed_apps()) is not None
+
+
 def open_app(args: OpenAppArgs) -> ToolResult:
-    spoken = re.sub(r"^(the|my) | (app|application|website)$", "", args.name.casefold().strip(" .!?"))
-    name = None if spoken in SITES else find_app(spoken, installed_apps())
+    spoken = plain_name(args.name)
+    spoken = ALIASES.get(spoken, spoken)
+    # An installed app with exactly this name is better than the website.
+    exact = spoken in (name.casefold() for name in installed_apps())
+    name = None if spoken in SITES and not exact else find_app(spoken, installed_apps())
     if name is None and spoken not in SITES:
         installed_apps.cache_clear()  # it may have been installed a moment ago
         name = find_app(spoken, installed_apps())

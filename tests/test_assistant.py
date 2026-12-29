@@ -52,6 +52,7 @@ def test_not_a_time(text):
     ("text", "steps"),
     [
         ("Can you please open Notepad?", [("open_app", {"name": "Notepad"})]),
+        ("Open, Spotify.", [("open_app", {"name": "Spotify"})]),
         ("open flipkart.com", [("google_search", {"query": "flipkart.com"})]),
         ("Set a timer for ten minutes.", [("add_reminder", {"text": "your timer is finished", "when": "in ten minutes"})]),
         ("Remind me to look in the mirror in 5 minutes", [("add_reminder", {"text": "look in the mirror", "when": "in 5 minutes"})]),

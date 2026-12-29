@@ -8,9 +8,11 @@ from typing import Any, Protocol
 # Their results may contain private text
 PRIVATE_TOOLS = {"read_document", "search_documents", "search_memory", "read_notes", "list_reminders"}
 # These send text to the internet
-ONLINE_TOOLS = {"web_search", "google_search"}
+ONLINE_TOOLS = {"web_search", "google_search", "play_music"}
 # These stay on this computer and can be undone
-LOCAL_TOOLS = {"calculator", "clock", "open_app", "add_reminder", "cancel_reminder", "add_note"}
+LOCAL_TOOLS = {"calculator", "clock", "open_app", "add_reminder", "cancel_reminder", "add_note", "media_control", "open_file"}
+# Allowed when the user says so. If the LLM chooses one itself, the user is asked first.
+COMMAND_TOOLS = {"close_app", "type_text", "take_screenshot", "lock_computer"}
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ class DefaultPolicy:
         if context.tool_name in PRIVATE_TOOLS:
             self._private_text_was_read = True
             return Decision.ALLOW
+        if context.tool_name in COMMAND_TOOLS:
+            return Decision.ALLOW if context.by_user else Decision.ASK_HUMAN
         if context.tool_name in ONLINE_TOOLS:
             risky = self._private_text_was_read and not context.by_user
             return Decision.ASK_HUMAN if risky else Decision.ALLOW

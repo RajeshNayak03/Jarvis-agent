@@ -14,6 +14,8 @@ INDEX_FILE = DATA_DIR / "documents.db"
 REPORTS_DIR = DATA_DIR / "reports"
 REMINDERS_FILE = DATA_DIR / "reminders.db"
 NOTES_DIR = DATA_DIR / "notes"
+CORRECTIONS_FILE = DATA_DIR / "corrections.json"
+SCREENSHOTS_DIR = DATA_DIR / "screenshots"
 
 
 class ConfigError(Exception):
