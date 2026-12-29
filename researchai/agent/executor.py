@@ -62,6 +62,7 @@ class AgentExecutor:
         ask_human: Callable[[ToolExecutionContext], bool] = lambda context: False,
         on_status: Callable[[str], None] = lambda text: None,
         first_step: Callable[[str], ToolCall | None] = lambda request: None,
+        web_step: Callable[[str, str], ToolCall | None] = lambda request, reply: None,
         tool_timeout: float = TOOL_TIMEOUT_SECONDS,
     ) -> None:
         self.llm = llm
@@ -71,6 +72,7 @@ class AgentExecutor:
         self.ask_human = ask_human
         self.on_status = on_status
         self.first_step = first_step  # a tool call Python makes itself, before asking the LLM
+        self.web_step = web_step  # the same for the web: asked before the LLM, and after its reply
         self.tool_timeout = tool_timeout
 
     def run(self, history: list[dict[str, Any]], request: str) -> Answer:
@@ -85,7 +87,7 @@ class AgentExecutor:
         messages = [*history, question]
         sources: list[str] = []
 
-        first_call = self.first_step(request)
+        first_call = self.web_step(request, "") or self.first_step(request)
         if first_call:
             self._use_tools(LLMReply("", [first_call]), messages, sources)
 
@@ -105,6 +107,12 @@ class AgentExecutor:
                     tools = []
                     if messages[-1] is question:  # no tool has run, so nothing is lost
                         attempt = [{"role": "system", "content": SIMPLE_PROMPT}, question]
+                    continue
+                # Only if no tool has run, so this happens once and never after reading private text.
+                web_call = self.web_step(request, reply.content) if messages[-1] is question else None
+                if web_call:
+                    self._use_tools(LLMReply("", [web_call]), messages, sources)
+                    attempt = []
                     continue
                 history[:] = [*messages, {"role": "assistant", "content": reply.content}]
                 self.audit.record("answer", characters=len(reply.content))

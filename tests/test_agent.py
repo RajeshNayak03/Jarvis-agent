@@ -230,6 +230,15 @@ def test_first_step_runs_before_the_model(make_agent):
     assert "policy_decision" in [event["event"] for event in audit_events(agent)]
 
 
+def test_web_step_runs_once_when_the_model_does_not_know(make_agent):
+    llm = FakeLLM("I don't have that information.", "Still nothing.")
+    agent = make_agent(llm, reader("a result"), web_step=lambda text, reply: reply and ToolCall("read_document", {}))
+    history = []
+    assert agent.run(history, "Who won?") == Answer("Still nothing.", ["notes.txt"])
+    assert [m["role"] for m in history] == ["user", "assistant", "tool", "assistant"]
+    assert len(llm.received) == 2
+
+
 @pytest.mark.parametrize("stuck", ["", 'calculator {"expression": "1"}', '{"name": "x", "arguments": {}}'])
 def test_stuck_model_gets_a_simple_retry(make_agent, stuck):
     llm = FakeLLM(stuck, "Shakespeare.")

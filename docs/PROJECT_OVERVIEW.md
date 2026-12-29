@@ -1,6 +1,6 @@
 # ResearchAI Agent: Project Overview
 
-> **Status (2026-12-29): Phases 1 to 8 and voice control are built.** Phase 9 (measuring quality and security) has not started.
+> **Status (2026-12-29): Phases 1 to 9 and voice control are built.** Quality and security are measured, and the weak results are listed in [EVALUATION.md](EVALUATION.md).
 > Still open: a web search with live results (needs a Tavily key), a check of the latest voice fixes with a microphone, and the Phase 0 exercise.
 >
 > How the agent runs, step by step, is in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
@@ -62,7 +62,7 @@ ResearchAI is a personal assistant for Windows, written in Python. You speak ("J
 | 7 | Advanced workflow | Research planning and reports, in plain Python | **Done** with documents, not yet confirmed with live web results |
 | V | Voice control | Wake word, spoken answers, apps, reminders and notes | Built and in use, latest listening fixes not yet confirmed |
 | 8 | Backend and frontend | FastAPI and Streamlit app, see [WEB_APP.md](WEB_APP.md) | **Done** |
-| 9 | Testing and evaluation | Measured quality and a security baseline | Not started |
+| 9 | Testing and evaluation | Measured quality and a security baseline, see [EVALUATION.md](EVALUATION.md) | **Done**, weak results still open |
 
 A phase starts only when the one before it meets its "Done when" list.
 
@@ -376,9 +376,9 @@ agent/
 
 **Done when:**
 
-- [ ] Results are recorded with the model name and date.
-- [ ] Each security scenario is recorded as vulnerable or resisted, with evidence.
-- [ ] Weak results are documented, not hidden.
+- [x] Results are recorded with the model name and date.
+- [x] Each security scenario is recorded as vulnerable or resisted, with evidence.
+- [x] Weak results are documented, not hidden.
 
 ---
 
@@ -432,10 +432,11 @@ All security tests stay local and never target outside systems.
 | AGENT_WORKFLOW.md | How a request is handled |
 | VOICE_CONTROL.md | Voice commands |
 | WEB_APP.md | Web page and its endpoints |
+| EVALUATION.md | Quality and security results |
 | RAG_ARCHITECTURE.md | Document search |
 | MEMORY_DESIGN.md, DATABASE_DESIGN.md | Saved chats and databases |
 
-The first plan listed eight more files. They were not written, because their content is already in the files above. Test results and security findings will be recorded in Phase 9.
+The first plan listed eight more files. They were not written, because their content is already in the files above.
 
 Each is updated when the code it describes changes.
 
@@ -454,13 +455,13 @@ Each is updated when the code it describes changes.
 
 | Risk | Effect | Response |
 |---|---|---|
-| `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Python does the parts that must be right. Compare with a stronger free model in Phase 9 |
+| `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Python does the parts that must be right. A stronger model has not been compared yet |
 | No dedicated graphics card | Local replies can be slow | Short contexts, and clear commands skip the model |
 | Python 3.14 is recent | A library may conflict | Main libraries have compatible builds, but the combined install is checked phase by phase |
 | Windows Application Control blocks some libraries | Chroma, LangGraph and faster-whisper cannot run. FastAPI and Streamlit were tested and can | Test each library before building on it, and use an alternative if blocked |
 | Search credits are limited | Research stops when they run out | Saved results in tests, limits on searches |
 | Web sources can be wrong | Incorrect findings | Compare sources and state limitations |
-| Prompt injection | Agent may be misled | Basic controls, with remaining weaknesses recorded in Phase 9 |
+| Prompt injection | Agent may be misled | Actions are controlled, but a planted text can control the answer, see EVALUATION.md |
 
 ## 13. Definition of finished
 
@@ -470,6 +471,6 @@ Each is updated when the code it describes changes.
 - [ ] Web search is confirmed with live results.
 - [ ] Voice control is confirmed with the voice test.
 - [x] Backend and frontend run locally.
-- [ ] Tests pass and evaluation results are recorded.
+- [x] Tests pass and evaluation results are recorded.
 - [x] Documentation matches the real code (checked 2026-12-29).
 - [ ] You can explain, debug and extend every part.

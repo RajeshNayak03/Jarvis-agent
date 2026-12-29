@@ -27,7 +27,7 @@ On the web page you can choose documents. Searching and reading are then limited
 
 ## Decisions
 
-**Why Python searches first.** In a live test, the model chose the right tool for 1 of 5 document questions. With this step, all 5 were answered correctly. This is a small test; Phase 9 measures it properly.
+**Why Python searches first.** In a live test, the model chose the right tool for 1 of 5 document questions. With this step, all 5 were answered correctly. A larger test is in [EVALUATION.md](EVALUATION.md).
 
 **Why 0.55.** In a test with 6 short passages, the right passage for 7 questions scored 0.60 to 0.79, and 5 unrelated questions scored at most 0.51.
 

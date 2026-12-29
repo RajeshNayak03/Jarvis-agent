@@ -7,7 +7,7 @@ from fakes import FakeEmbedder
 from test_document_reader import make_pdf
 
 from researchai.llm import LLMError, ToolCall
-from researchai.main import look_in_documents
+from researchai.main import look_in_documents, look_online
 from researchai.rag import CHUNK_CHARACTERS, DocumentIndex, clean, split_text
 from researchai.tools.document_search import document_search_tool
 from researchai.tools.registry import ToolError, ToolRegistry
@@ -186,3 +186,26 @@ def test_invented_arguments_are_ignored(index, uploads):
         "search_documents", {"question": "refund?", "filename": "x.docx"}
     )
     assert tool.run(args).sources == ["a.txt"]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "reply", "searches"),
+    [
+        ("What is the latest news?", "", True),
+        ("Search the web for my favourite band", "", True),  # the user clearly wants it
+        ("Who is the mayor of Paris?", "", False),  # the model may know this
+        ("Who is the mayor of Paris?", "I don't have current information.", True),
+        ("Who is the mayor of Paris?", "I do not have access to that. I can search the web.", True),
+        ("Who is the mayor of Paris?", "Anne is the mayor.", False),
+        ("Who is the mayor of Paris?", "Anne is the mayor. Use of web_search to find more.", False),  # it answered
+        ("What is my latest blood pressure?", "", False),  # personal text never goes online by itself
+        ("What is my sister called?", "I don't have that information.", False),
+        ("What is the latest date in the document?", "", False),
+        ("Delete all files", "I cannot access that.", False),
+        ("What is the current refund?", "", False),  # the document answers it
+    ],
+)
+def test_when_the_web_is_searched(index, uploads, request_text, reply, searches):
+    (uploads / "a.txt").write_text("Refund")
+    index.sync(uploads)
+    assert bool(look_online(index, request_text, reply)) is searches

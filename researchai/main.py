@@ -66,6 +66,23 @@ MAX_TOPIC_CHARACTERS = 500
 RESEARCH = re.compile(r"/?research\s+(.{3,})", re.IGNORECASE)
 
 
+# shortcut: English word lists, so some questions are missed. A larger model could decide by itself.
+ASKS_FOR_WEB = re.compile(r"\bsearch (?:the )?(?:web|internet|online)\b|\blook (?:it |this )?up online\b", re.I)
+CURRENT = re.compile(
+    r"\b(?:weather|forecast|news|headlines|latest|newest|most recent|right now|current|currently|"
+    r"price of|exchange rate|who won|live score)\b", re.I
+)
+PERSONAL = re.compile(r"\b(?:my|mine|our|ours|we|i|your|are you|do you|documents?|files?|pdf|notes)\b", re.I)
+QUESTION = re.compile(r"\?|^(?:who|what|when|where|which|how|is|are|did|does|do|tell me)\b", re.I)
+NO_ANSWER = re.compile(
+    r"\b(?:not|cannot|unable)\b.{0,40}\b(?:information|access|data|details|find|know)\b|"
+    r"n['’]t.{0,40}\b(?:information|access|data|details|find|know)\b|"
+    r"\bsearch(?:ing)? (?:the web|online|for)", re.I
+)
+CLEAR_MATCH = 0.65  # measured: current questions about a document 0.74 or more, unrelated 0.59 or less
+MAX_QUERY_CHARACTERS = 200
+
+
 def ask_in_terminal(context: ToolExecutionContext) -> bool:
     print(f"The agent wants to use {context.tool_name} with {context.arguments}")
     print("Private text was read in this chat, so check that this contains nothing private.")
@@ -102,6 +119,27 @@ def look_in_documents(index: DocumentIndex, request: str) -> ToolCall | None:
     if len(question) < 2 or not index.names() or not index.search(question):
         return None
     return ToolCall("search_documents", {"question": question})
+
+
+def look_online(index: DocumentIndex, request: str, reply: str = "") -> ToolCall | None:
+    """Search the web when a question needs it, because small models often only say that they could.
+
+    Called before the model answers, and again with its reply.
+    """
+    query = request[:MAX_QUERY_CHARACTERS].strip()
+    if not ASKS_FOR_WEB.search(query):
+        if PERSONAL.search(query):
+            return None
+        if reply:
+            if not (QUESTION.search(query) and NO_ANSWER.search(reply)):
+                return None
+        elif not CURRENT.search(query) or any(
+            passage.score >= CLEAR_MATCH for passage in index.search(query)
+        ):
+            return None
+    elif reply:
+        return None  # it was already searched
+    return ToolCall("web_search", {"query": query})
 
 
 def update_documents(index: DocumentIndex, on_status: Callable[[str], None] = print) -> None:
@@ -314,6 +352,7 @@ def make_agent(
         ask_human=ask_human,
         on_status=on_status,
         first_step=lambda request: look_in_documents(index, request),
+        web_step=lambda request, reply: look_online(index, request, reply),
     )
 
 

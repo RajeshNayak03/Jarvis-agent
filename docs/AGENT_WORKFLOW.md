@@ -1,6 +1,6 @@
 # ResearchAI Agent: Workflow
 
-> **Status (2026-12-29):** everything here is built, except the measurements of Phase 9.
+> **Status (2026-12-29):** everything here is built and measured, see [EVALUATION.md](EVALUATION.md).
 > The phase shown beside each workflow is when it was built.
 > The project plan is in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 >
@@ -117,7 +117,7 @@ The LLM reads each tool's name and description and picks one. Clear descriptions
 | "Open Spotify", "remind me at 5" | No choice needed: Python recognises clear commands itself |
 | "What do my documents say about refunds?" | Document search. Python also does this itself before every question (section 6) |
 
-The model can choose badly, so Phase 9 measures how often it is right.
+The model can choose badly, so Python also searches the web itself: when a question is clearly about something current, or when the model answers that it does not know. Questions with words such as "my" or "our" are not sent automatically. [EVALUATION.md](EVALUATION.md) shows how often the choice is right.
 
 ## 5. Memory workflow (Phase 5)
 
