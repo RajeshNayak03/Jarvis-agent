@@ -1,6 +1,7 @@
 """Voice control: say "Jarvis" and a command. Speech is processed on this computer only."""
 
 import base64
+import ctypes
 import difflib
 import os
 import queue
@@ -279,7 +280,17 @@ def load_transcriber(name: str = SPEECH_MODEL):
     return lambda sound: model.recognize(sound, sample_rate=RATE)
 
 
+def is_only_copy(name: str = "ResearchAI voice agent") -> bool:
+    """False if the voice agent is already running. Windows releases the name when it stops."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW(None, False, name)  # stays open on purpose, until the program ends
+    return ctypes.get_last_error() != 183  # 183 means that the name already exists
+
+
 def main() -> int:
+    if not is_only_copy():
+        print("Jarvis is already running. Look for its window in the taskbar.")
+        return 0
     print("Loading the speech model. The first time, this downloads about 100 MB.")
     try:
         transcribe = load_transcriber()

@@ -147,3 +147,22 @@ def test_voice_test_counts_what_was_understood(tmp_path, monkeypatch, capsys):
     sentences = ["Jarvis, open Notepad.", "Jarvis, open Notepad.", "Jarvis, open WhatsApp."]
     assert voice_test.compare(tmp_path, sentences, ["x"]) == {"x": 1}
     assert "the path" in capsys.readouterr().out
+
+
+def test_second_copy_is_noticed():
+    from researchai.voice import is_only_copy
+
+    assert is_only_copy("ResearchAI test")
+    assert not is_only_copy("ResearchAI test")
+
+
+def test_autostart_on_and_off(tmp_path, monkeypatch):
+    from researchai import autostart
+
+    monkeypatch.setattr(autostart, "STARTUP_FILE", tmp_path / "Jarvis.cmd")
+    autostart.main(["on"])
+    assert "-m researchai.voice" in (tmp_path / "Jarvis.cmd").read_text(encoding="utf-8")
+    autostart.main(["off"])
+    autostart.main(["off"])
+    assert not (tmp_path / "Jarvis.cmd").exists()
+    assert "100%% me" in autostart.script("python", tmp_path / "100% me")

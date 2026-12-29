@@ -6,6 +6,15 @@ python -m researchai.voice
 
 Wait for "I am ready", then say **"Jarvis"** and your command. Say "Jarvis, goodbye" or press `Ctrl+C` to stop.
 
+## Start with Windows
+
+```powershell
+python -m researchai.autostart on
+python -m researchai.autostart off
+```
+
+When it is on, Jarvis starts in a minimised window about 20 seconds after you sign in. **The microphone is then on whenever you are signed in.** Close the window to stop it until the next sign-in. If you move the project folder, run `on` again.
+
 ## What you can say
 
 | Say "Jarvis, ..." | What happens |
