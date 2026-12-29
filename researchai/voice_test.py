@@ -15,16 +15,20 @@ import numpy as np
 from researchai.commands import split_request
 from researchai.config import DATA_DIR
 from researchai.voice import (
+    BLOCK,
     RATE,
     SPEECH_MODELS,
     Microphone,
     after_wake_word,
+    is_only_copy,
     learn_background,
     load_transcriber,
+    loudness_of,
     next_utterance,
 )
 
 FOLDER = DATA_DIR / "voice_test"
+MIN_VOICE = 0.02  # loudness; the distant voices were mostly 0.01 to 0.017
 SENTENCES = [
     "Jarvis, open Notepad.",
     "Jarvis, open the browser.",
@@ -60,13 +64,31 @@ def record() -> None:
     background = learn_background(microphone)
     FOLDER.mkdir(parents=True, exist_ok=True)
     for number, sentence in enumerate(SENTENCES, 1):
-        sound = None
-        while sound is None:
-            print(f'{number}/{len(SENTENCES)}  Say: "{sentence}"')
+        while True:
+            print(f'\n{number}/{len(SENTENCES)}  Say: "{sentence}"')
             sound = next_utterance(microphone.blocks(), 15, background)
             if sound is None:
                 print("I heard nothing. Speak a little louder.")
+            elif is_faint(sound):
+                print("That was too faint. Move closer, or raise the microphone volume in Windows.")
+            elif confirm(microphone, sound):
+                break
         save(FOLDER / f"{number}.wav", sound)
+
+
+def is_faint(sound: np.ndarray) -> bool:
+    """True for distant voices. In a real test they were recorded instead of the user."""
+    blocks = sound[: len(sound) // BLOCK * BLOCK].reshape(-1, BLOCK)
+    return float(np.percentile([loudness_of(block) for block in blocks], 95)) < MIN_VOICE
+
+
+def confirm(microphone: Microphone, sound: np.ndarray) -> bool:
+    import sounddevice
+
+    microphone.muted.set()  # so it does not record its own playback
+    sounddevice.play(sound, RATE, blocking=True)
+    microphone.muted.clear()
+    return input("Was that you, saying the whole sentence? Enter = yes, n = again: ").strip().lower() in {"", "y", "yes"}
 
 
 def save(file: Path, sound: np.ndarray) -> None:
@@ -103,6 +125,9 @@ def compare(folder: Path, sentences: list[str], models: list[str]) -> dict[str, 
 
 def main() -> int:
     if "--again" in sys.argv or not (FOLDER / f"{len(SENTENCES)}.wav").exists():
+        if not is_only_copy():
+            print('Jarvis is running and would obey the sentences. Say "Jarvis, goodbye" first.')
+            return 1
         try:
             record()
         except Exception as error:  # the audio library raises many different errors

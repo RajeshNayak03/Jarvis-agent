@@ -53,7 +53,7 @@ If an app, file or folder is not found, it looks for names that **sound** simila
 python -m researchai.voice_test
 ```
 
-It asks you to read 15 sentences, then shows how many each speech model understood. Nothing is opened. The recordings stay in `data/voice_test`. Use `--again` to record them again. To change the model, edit `SPEECH_MODEL` in `researchai/voice.py`.
+It asks you to read 15 sentences and plays each one back so you can confirm it, then shows how many each speech model understood. Nothing is opened. The recordings stay in `data/voice_test`. Use `--again` to record them again. To change the model, edit `SPEECH_MODEL` in `researchai/voice.py`.
 
 ## How it works
 

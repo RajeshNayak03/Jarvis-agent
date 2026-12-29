@@ -277,7 +277,8 @@ def load_transcriber(name: str = SPEECH_MODEL):
     options.log_severity_level = 3  # hide technical notices
     model = onnx_asr.load_model(name, quantization="int8", sess_options=options)
     model.recognize(np.zeros(RATE, dtype=np.float32), sample_rate=RATE)  # the first use is slow
-    return lambda sound: model.recognize(sound, sample_rate=RATE)
+    # Without a language, Whisper guesses one, and quiet English became Urdu or Turkish.
+    return lambda sound: model.recognize(sound, sample_rate=RATE, language="en")
 
 
 def is_only_copy(name: str = "ResearchAI voice agent") -> bool:

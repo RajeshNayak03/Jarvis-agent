@@ -166,3 +166,19 @@ def test_autostart_on_and_off(tmp_path, monkeypatch):
     autostart.main(["off"])
     assert not (tmp_path / "Jarvis.cmd").exists()
     assert "100%% me" in autostart.script("python", tmp_path / "100% me")
+
+
+def test_recording_rejects_silence_faint_voices_and_wrong_takes(tmp_path, monkeypatch):
+    from researchai import voice_test
+
+    good = np.concatenate(sound(1, 0.1))
+    takes = iter([None, np.concatenate(sound(1, 0.01)), good, good])
+    answers = iter([False, True])
+    monkeypatch.setattr(voice_test, "SENTENCES", ["Jarvis, open Notepad."])
+    monkeypatch.setattr(voice_test, "FOLDER", tmp_path)
+    monkeypatch.setattr(voice_test, "Microphone", lambda: type("Mic", (), {"blocks": lambda self: iter(())})())
+    monkeypatch.setattr(voice_test, "next_utterance", lambda *args: next(takes))
+    monkeypatch.setattr(voice_test, "confirm", lambda microphone, take: next(answers))
+    voice_test.record()
+    assert next(takes, "all used") == "all used"
+    assert len(voice_test.load(tmp_path / "1.wav")) == len(good)
