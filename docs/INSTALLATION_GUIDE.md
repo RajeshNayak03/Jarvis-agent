@@ -31,9 +31,11 @@ python -m researchai.main
 
 Type a question and press Enter. Type `exit` to stop.
 
+**In the browser:** run `python -m researchai.api` and see [WEB_APP.md](WEB_APP.md).
+
 **By voice:** run `python -m researchai.voice` and see [VOICE_CONTROL.md](VOICE_CONTROL.md). The first start downloads the speech model.
 
-**Documents:** put PDF, DOCX or TXT files in `data/uploads`, then just ask your question. New files are prepared automatically before your next question. A long document can take several minutes the first time.
+**Documents:** put PDF, DOCX or TXT files in `data/uploads`, or add them on the web page, then just ask your question. New files are prepared automatically before your next question. A long document can take several minutes the first time.
 
 **Saved chats:** at the start, type a number to continue a recent chat, or press Enter for a new one. Chats are stored unencrypted in `data/memory.db`. To erase all of them, close the program and delete that file.
 
@@ -56,6 +58,7 @@ The tests use a fake model and prepared search replies, so they need neither Oll
 | `No module named 'researchai'` | Run the command from the project folder |
 | `Missing settings` | Copy `.env.example` to `.env` |
 | `new documents cannot be searched yet` | Follow the reason shown. If a model is missing, run `ollama pull nomic-embed-text` |
+| `The backend is not running` | Start the web page with `python -m researchai.api`, and keep that window open |
 | `Voice could not start` | Allow microphone access for desktop apps in Windows Settings > Privacy & security > Microphone |
 | Answers take minutes | Close large programs, because the model needs about 3 GB of free memory |
 | `The search limit is reached` | Try again later, or add a free `TAVILY_API_KEY` to `.env` |

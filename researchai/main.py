@@ -5,7 +5,7 @@ import sqlite3
 import sys
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import date
 
 from researchai.agent.audit import AuditLogger
@@ -63,6 +63,7 @@ SYSTEM_PROMPT = (
 
 
 MAX_TOPIC_CHARACTERS = 500
+RESEARCH = re.compile(r"/?research\s+(.{3,})", re.IGNORECASE)
 
 
 def ask_in_terminal(context: ToolExecutionContext) -> bool:
@@ -103,11 +104,11 @@ def look_in_documents(index: DocumentIndex, request: str) -> ToolCall | None:
     return ToolCall("search_documents", {"question": question})
 
 
-def update_documents(index: DocumentIndex) -> None:
+def update_documents(index: DocumentIndex, on_status: Callable[[str], None] = print) -> None:
     try:
-        index.sync(UPLOADS_DIR, print)
+        index.sync(UPLOADS_DIR, on_status)
     except LLMError as error:
-        print(f"Warning: new documents cannot be searched yet. {error}")
+        on_status(f"Warning: new documents cannot be searched yet. {error}")
 
 
 def do_research(workflow: ResearchWorkflow, history: list[Message], request: str, topic: str) -> str:
@@ -133,14 +134,16 @@ def do_research(workflow: ResearchWorkflow, history: list[Message], request: str
 
 def do_steps(
     agent: AgentExecutor, history: list[Message], text: str, clarifier: Clarifier | None = None
-) -> str:
+) -> Answer:
     """Carry out a request: clear commands at once, everything else through the agent."""
     replies = []
+    sources = []
     for step in split_request(text):
         if isinstance(step, str):
             answer = agent.run(history, step)
             show(answer)
             replies.append(answer.text)
+            sources += answer.sources
             continue
         meant = clarifier.clarify(step) if clarifier else step
         if meant is None:
@@ -158,7 +161,7 @@ def do_steps(
         ]
         print(f"ResearchAI: {result}\n")
         replies.append(result)
-    return " ".join(replies)
+    return Answer(" ".join(replies), sources)
 
 
 def show(answer: Answer) -> None:
@@ -196,13 +199,13 @@ def chat_loop(
             continue
 
         before_question()
-        research = re.fullmatch(r"/?research\s+(.{3,})", text, re.IGNORECASE)
+        research = RESEARCH.fullmatch(text)
         try:
             if workflow and research:
                 say("I will research that. It takes a few minutes.")
                 reply = do_research(workflow, history, text, research[1][:MAX_TOPIC_CHARACTERS])
             else:
-                reply = do_steps(agent, history, text, clarifier)
+                reply = do_steps(agent, history, text, clarifier).text
         except LLMError as error:
             print(f"Error: {error}")
             say(str(error))
@@ -286,13 +289,17 @@ def make_agent(
     history: list[Message],
     reminders: ReminderStore,
     ask_human: Callable[[ToolExecutionContext], bool],
+    on_status: Callable[[str], None] = print,
+    documents: Collection[str] = (),
 ) -> AgentExecutor:
+    """With names in "documents", the agent can only search and read those."""
+    index = index.limited_to(documents)
     return AgentExecutor(
         llm=llm,
         registry=ToolRegistry(
             calculator,
             document_search_tool(index),
-            document_reader_tool(UPLOADS_DIR),
+            document_reader_tool(UPLOADS_DIR, documents),
             web_search_tool(settings.tavily_api_key),
             memory_search_tool(store),
             open_app_tool,
@@ -305,7 +312,7 @@ def make_agent(
         policy=DefaultPolicy(history),
         audit=AuditLogger(AUDIT_FILE, session_id=uuid.uuid4().hex[:8]),
         ask_human=ask_human,
-        on_status=print,
+        on_status=on_status,
         first_step=lambda request: look_in_documents(index, request),
     )
 

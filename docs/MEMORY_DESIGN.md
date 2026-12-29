@@ -9,13 +9,13 @@ The model remembers nothing between calls, so the program does it. The code is i
 
 ## Continuing a conversation
 
-At the start, the program lists the 5 latest conversations. Choosing one loads all its messages. New messages are saved after each answer. If saving fails, a warning appears and the next save tries again. Questions that end in a model error are not saved.
+The typed version lists the 5 latest conversations at the start, and the web page shows them in the sidebar. Choosing one loads all its messages. New messages are saved after each answer. If saving fails, a warning appears and the next save tries again. Questions that end in a model error are not saved.
 
 The system prompt is not saved, because it contains today's date and may change between versions.
 
 ## Fitting the model's context
 
-The model is given 8,192 tokens. 2,000 are kept for the tool list and the reply, which leaves 6,192 for messages. When a conversation is larger:
+The model is given 8,192 tokens. 2,800 are kept for the tool list and the reply, which leaves 5,392 for messages. When a conversation is larger:
 
 1. The oldest questions are left out, each together with its tool calls and answer.
 2. If the current question alone is too large, its older tool results are replaced by `[removed to save space]`.

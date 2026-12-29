@@ -1,0 +1,96 @@
+/* Only what .streamlit/config.toml cannot do. Most rules use the "key" names given in the Python files. */
+
+.stApp {
+  background: radial-gradient(60rem 28rem at 60% -12rem, rgb(31 122 107 / 0.16), transparent 70%), #0e1011;
+}
+
+/* Your messages: a bubble on the right. Answers: plain text over the full width. */
+[class*="st-key-user-"] .stChatMessage {
+  background: #1c2122;
+  border: 1px solid #2a2f30;
+  border-radius: 16px 16px 4px 16px;
+  padding: 0.6rem 1rem;
+}
+[class*="st-key-assistant-"] .stChatMessage {
+  background: transparent;
+  padding-inline: 0;
+}
+
+/* Glass: the composer and the report card. */
+.st-key-prompt > div,
+[class*="st-key-report-"] {
+  background: rgb(27 31 32 / 0.72);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+}
+[class*="st-key-report-"] {
+  border-radius: 16px;
+}
+.st-key-prompt > div {
+  border-radius: 10px;
+}
+.st-key-prompt:focus-within > div {
+  box-shadow: 0 0 0 3px rgb(127 209 191 / 0.22), 0 12px 32px rgb(0 0 0 / 0.28);
+}
+
+/* The chosen mode, with enough contrast to read. */
+.st-key-mode button[data-selected][aria-checked="true"] {
+  color: #a8e6d8;
+  background: #14302a;
+}
+
+/* The start page: example cards. */
+.st-key-welcome {
+  margin-top: 13vh;
+}
+.st-key-examples button > div,
+.st-key-chats button > div,
+.st-key-account button > div {
+  justify-content: flex-start;
+  width: 100%;
+}
+.st-key-examples button {
+  min-height: 4.2rem;
+  padding: 0.8rem 1rem;
+  text-align: left;
+  background: rgb(27 31 32 / 0.6);
+}
+
+/* Sidebar: the settings row stays at the bottom. */
+.st-key-side {
+  min-height: calc(100vh - 7rem);
+}
+.st-key-side > :last-child {
+  margin-top: auto;
+}
+.st-key-chats button,
+.st-key-account button {
+  padding: 0.35rem 0.6rem;
+}
+.st-key-chats button:hover,
+.st-key-account button:hover {
+  background: #1b1f20;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stApp button {
+    transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+  }
+  .st-key-examples button:hover {
+    transform: translateY(-2px);
+  }
+  [class*="st-key-user-"],
+  [class*="st-key-assistant-"],
+  .st-key-welcome {
+    animation: appear 0.28s ease-out;
+  }
+  .stMain {
+    scroll-behavior: smooth;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

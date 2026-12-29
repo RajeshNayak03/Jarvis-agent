@@ -25,3 +25,22 @@ class FakeLLM:
 def asks_for(name, **arguments):
     """A reply in which the model requests one tool."""
     return LLMReply("", [ToolCall(name, arguments)])
+
+
+TOPICS = ("refund", "leave", "solar")
+
+
+class FakeEmbedder:
+    def __init__(self):
+        self.texts = []
+
+    def __call__(self, texts, query=False):
+        if not query:
+            self.texts += texts
+        vectors = []
+        for text in texts:
+            hits = [float(topic in text.lower()) for topic in TOPICS] + [0.0]
+            hits[-1] = float(not any(hits))  # everything else
+            length = sum(hits) ** 0.5
+            vectors.append([hit / length for hit in hits])
+        return vectors

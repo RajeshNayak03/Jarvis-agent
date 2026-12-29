@@ -1,5 +1,6 @@
 """Lets the agent read files in the uploads folder, and nowhere else."""
 
+from collections.abc import Collection
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -22,10 +23,16 @@ class ReadDocumentArgs(BaseModel):
         return 1 if value is None else value  # small models send null
 
 
-def document_reader_tool(uploads: Path) -> Tool:
+def document_reader_tool(uploads: Path, only: Collection[str] = ()) -> Tool:
+    """With names in "only", the other documents cannot be read."""
+
     def read(args: ReadDocumentArgs) -> ToolResult:
         # Choosing from the real file list means "../.env" or "C:/secret.txt" can never match.
-        files = {name.lower(): path for name, path in list_documents(uploads).items()}
+        files = {
+            name.lower(): path
+            for name, path in list_documents(uploads).items()
+            if not only or name in only
+        }
         path = files.get(args.filename.lower())
         if path is None:
             available = ", ".join(sorted(file.name for file in files.values())) or "none"

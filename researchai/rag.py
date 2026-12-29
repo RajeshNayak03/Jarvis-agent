@@ -1,10 +1,11 @@
 """RAG: prepares documents once, then finds the passages closest in meaning to a question."""
 
+import copy
 import hashlib
 import math
 import re
 from array import array
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,16 +76,36 @@ def split_text(text: str) -> list[str]:
     return [chunk for chunk in chunks if chunk]
 
 
+def _version(path: Path) -> str:
+    info = path.stat()
+    return f"{info.st_size}-{info.st_mtime_ns}-{EMBED_MODEL}"
+
+
+def _read(path: Path) -> list[tuple[int | None, str]]:
+    return [(page, clean(text)) for page, text in extract_pages(path)]
+
+
+def _digest(pages: list[tuple[int | None, str]]) -> str:
+    return hashlib.sha256("\n".join(text for _, text in pages).encode()).hexdigest()
+
+
 class DocumentIndex:
     """Stores each chunk with its embedding. The file can be deleted: it is rebuilt from uploads."""
 
     def __init__(self, path: Path, embed: Callable[..., list[list[float]]]) -> None:
         self.path = path
         self._embed = embed
-        self._skipped: set[tuple[str, str]] = set()  # problem files we already told the user about
+        self._skipped: dict[tuple[str, str], str] = {}  # problem files we already told the user about
+        self._only: frozenset[str] = frozenset()  # empty means every document
         path.parent.mkdir(parents=True, exist_ok=True)
         with connect(path) as db:
             db.executescript(SCHEMA)
+
+    def limited_to(self, names: Collection[str]) -> "DocumentIndex":
+        """The same index, but it only finds these documents. No names means every document."""
+        limited = copy.copy(self)
+        limited._only = frozenset(names)
+        return limited
 
     def sync(self, folder: Path, on_status: Callable[[str], None] = lambda text: None) -> None:
         """Make the index match the folder. Unchanged files are skipped, so this is cheap to repeat."""
@@ -97,24 +118,52 @@ class DocumentIndex:
 
         for name, path in files.items():
             try:
-                info = path.stat()
-                version = f"{info.st_size}-{info.st_mtime_ns}-{EMBED_MODEL}"
+                version = _version(path)
                 if stored.get(name) == version or (name, version) in self._skipped:
                     continue
-                pages = [(page, clean(text)) for page, text in extract_pages(path)]
-                self._add(name, version, pages, on_status)
+                self._add(name, version, _read(path), on_status)
             except (DocumentError, OSError) as error:
                 with connect(self.path) as db:
                     self._remove(db, name)  # an old version must not answer for a broken file
-                self._skipped.add((name, version))
+                self._skipped[name, version] = str(error)
                 on_status(f"[documents] Skipped {name}: {error}")
+
+    def status(self, path: Path) -> tuple[str, str]:
+        """"ready", "waiting" (prepared before the next question) or "skipped", and the reason."""
+        version = _version(path)
+        with connect(self.path) as db:
+            stored = db.execute("SELECT version FROM documents WHERE name = ?", (path.name,)).fetchone()
+        if stored == (version,):
+            return "ready", ""
+        reason = self._skipped.get((path.name, version))
+        return ("skipped", reason) if reason else ("waiting", "")
+
+    def same_text(self, path: Path, folder: Path) -> str | None:
+        """The document in the folder with the same text as this file, if there is one."""
+        digest = _digest(_read(path))
+        with connect(self.path) as db:
+            digests = dict(db.execute("SELECT name, digest FROM documents"))
+        for name, file in list_documents(folder).items():
+            try:
+                status, _ = self.status(file)
+                if status == "waiting":  # not in the database yet
+                    digests[name] = _digest(_read(file))
+            except (DocumentError, OSError):
+                continue
+            if status != "skipped" and digests[name] == digest:
+                return name
+        return None
+
+    def remove(self, name: str) -> None:
+        with connect(self.path) as db:
+            self._remove(db, name)
 
     def _remove(self, db, name: str) -> None:
         if db.execute("DELETE FROM documents WHERE name = ?", (name,)).rowcount:
             self._skipped.clear()  # a skipped copy of this document may be needed now
 
     def _add(self, name: str, version: str, pages: list, on_status: Callable[[str], None]) -> None:
-        digest = hashlib.sha256("\n".join(text for _, text in pages).encode()).hexdigest()
+        digest = _digest(pages)
         with connect(self.path) as db:
             copy = db.execute(
                 "SELECT name FROM documents WHERE digest = ? AND name != ?", (digest, name)
@@ -144,7 +193,8 @@ class DocumentIndex:
 
     def names(self) -> list[str]:
         with connect(self.path) as db:
-            return [name for (name,) in db.execute("SELECT name FROM documents ORDER BY name")]
+            names = [name for (name,) in db.execute("SELECT name FROM documents ORDER BY name")]
+        return [name for name in names if not self._only or name in self._only]
 
     def search(self, question: str) -> list[Passage]:
         """The passages closest in meaning, best first. Empty when nothing is close enough."""
@@ -159,6 +209,7 @@ class DocumentIndex:
             # The vectors have length 1, so this sum is their cosine similarity.
             Passage(name, page, text, math.sumprod(target, array("f", embedding)))
             for name, page, text, embedding in rows
+            if not self._only or name in self._only
         ]
         passages = [passage for passage in passages if passage.score >= MIN_SCORE]
         return sorted(passages, key=lambda passage: -passage.score)[:MAX_PASSAGES]

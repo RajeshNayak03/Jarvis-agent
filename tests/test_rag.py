@@ -3,6 +3,7 @@
 import os
 
 import pytest
+from fakes import FakeEmbedder
 from test_document_reader import make_pdf
 
 from researchai.llm import LLMError, ToolCall
@@ -10,24 +11,6 @@ from researchai.main import look_in_documents
 from researchai.rag import CHUNK_CHARACTERS, DocumentIndex, clean, split_text
 from researchai.tools.document_search import document_search_tool
 from researchai.tools.registry import ToolError, ToolRegistry
-
-TOPICS = ("refund", "leave", "solar")
-
-
-class FakeEmbedder:
-    def __init__(self):
-        self.texts = []
-
-    def __call__(self, texts, query=False):
-        if not query:
-            self.texts += texts
-        vectors = []
-        for text in texts:
-            hits = [float(topic in text.lower()) for topic in TOPICS] + [0.0]
-            hits[-1] = float(not any(hits))  # everything else
-            length = sum(hits) ** 0.5
-            vectors.append([hit / length for hit in hits])
-        return vectors
 
 
 @pytest.fixture
@@ -77,6 +60,28 @@ def test_documents_that_disagree_are_both_returned(index, uploads):
     (uploads / "new.txt").write_text("Refund within 14 days")
     index.sync(uploads)
     assert set(ask(index, "refund?").sources) == {"old.txt", "new.txt"}
+
+
+def test_only_chosen_documents_are_used(index, uploads):
+    (uploads / "old.txt").write_text("Refund within 7 days")
+    (uploads / "new.txt").write_text("Refund within 14 days")
+    index.sync(uploads)
+    limited = index.limited_to(["new.txt"])
+    assert ask(limited, "refund?").sources == ["new.txt"]
+    assert limited.names() == ["new.txt"]
+    assert len(index.names()) == 2  # the original is unchanged
+
+
+def test_status_of_each_document(index, uploads):
+    file, copy = uploads / "a.txt", uploads / "b.txt"
+    file.write_text("Refund")
+    copy.write_text("Refund")
+    assert index.status(file) == ("waiting", "")
+    index.sync(uploads)
+    assert index.status(file) == ("ready", "")
+    assert index.status(copy) == ("skipped", "it has the same text as a.txt")
+    file.write_text("Refund, changed")
+    assert index.status(file) == ("waiting", "")
 
 
 def test_unchanged_documents_are_not_prepared_again(index, uploads, embedder):

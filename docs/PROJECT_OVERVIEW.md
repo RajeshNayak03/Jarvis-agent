@@ -1,7 +1,7 @@
 # ResearchAI Agent: Project Overview
 
-> **Status (2026-12-28): Phases 1 to 3 are done, Phase 4 is nearly done, and Phases 5 and 6 are done.** Phase 7 is built, but research with live web sources is not yet tested. On request, the main way to use the agent is now **voice**, not chat: see [VOICE_CONTROL.md](VOICE_CONTROL.md). Still open: a live web search test (needs a Tavily key), the Phase 0 exercise and architecture documents, and the design documents listed for Phases 3 and 4.
-> Everything below is the plan unless a phase is marked **Done**. Update the tracker as work finishes.
+> **Status (2026-12-29): Phases 1 to 8 and voice control are built.** Phase 9 (measuring quality and security) has not started.
+> Still open: a web search with live results (needs a Tavily key), a check of the latest voice fixes with a microphone, and the Phase 0 exercise.
 >
 > How the agent runs, step by step, is in [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
 
@@ -12,7 +12,7 @@
 3. [Technology stack](#3-technology-stack)
 4. [Architecture](#4-architecture)
 5. [Functional modules](#5-functional-modules)
-6. [Planned folder structure](#6-planned-folder-structure)
+6. [Folder structure](#6-folder-structure)
 7. [Phases in detail](#7-phases-in-detail)
 8. [Security controls](#8-security-controls)
 9. [Testing approach](#9-testing-approach)
@@ -25,7 +25,9 @@
 
 ## 1. What the project is
 
-ResearchAI Agent is a Python research assistant. The user asks a question in plain language. The agent plans the work, uses approved tools (web search, document reading, calculator), and writes an answer or a report with sources.
+ResearchAI is a personal assistant for Windows, written in Python. You speak ("Jarvis, ..."), type, or use a web page. It carries out commands on the computer, answers questions, and writes reports with sources.
+
+**Changes to the first plan:** it began as a typed research assistant. On request, voice became the main way to use it, and it can now control apps, files and music. Everything must be free and run on this computer, so there is no paid model. LangGraph and Chroma were replaced because Windows blocks them.
 
 **Core principle:** the LLM only *requests* actions. Python code decides whether each action is allowed, runs it, and records it.
 
@@ -36,7 +38,9 @@ ResearchAI Agent is a Python research assistant. The user asks a question in pla
 
 **The agent should be able to:**
 
-- Understand a request and split complex ones into subtasks.
+- Obey spoken commands: open and close apps, websites and files, type text, control music.
+- Set reminders and timers, and keep notes and lists.
+- Split a research request into subtasks.
 - Choose a suitable tool, and recover when a tool fails.
 - Search the web and keep source URLs and dates.
 - Read PDF, DOCX and TXT files and answer from them.
@@ -48,16 +52,16 @@ ResearchAI Agent is a Python research assistant. The user asks a question in pla
 
 | Phase | Name | Main result | Status |
 |---|---|---|---|
-| 0 | Fundamentals | Core ideas understood, detailed architecture written | In progress |
+| 0 | Fundamentals | Core ideas understood | In progress, exercise open |
 | 1 | Environment setup | Project runs in a virtual environment | **Done** |
 | 2 | Basic LLM application | Terminal chat with an LLM | **Done** |
 | 3 | Basic AI agent | Hand-written agent loop | **Done** |
-| 4 | Tool integration | Search, calculator and document tools | Built, live web search not yet confirmed |
+| 4 | Tool integration | Search, calculator and document tools | Built, live web results not yet confirmed |
 | 5 | Memory | Conversations survive a restart | **Done** |
 | 6 | RAG | Answers from documents, with sources | **Done** |
-| 7 | Advanced workflow | Research planning and reports, in plain Python | Built, not yet tested with live web sources |
-| V | Voice control | Wake word, spoken answers, apps, reminders and notes | Built, not yet tested with a real microphone |
-| 8 | Backend and frontend | FastAPI and Streamlit app | Not started |
+| 7 | Advanced workflow | Research planning and reports, in plain Python | **Done** with documents, not yet confirmed with live web results |
+| V | Voice control | Wake word, spoken answers, apps, reminders and notes | Built and in use, latest listening fixes not yet confirmed |
+| 8 | Backend and frontend | FastAPI and Streamlit app, see [WEB_APP.md](WEB_APP.md) | **Done** |
 | 9 | Testing and evaluation | Measured quality and a security baseline | Not started |
 
 A phase starts only when the one before it meets its "Done when" list.
@@ -68,22 +72,21 @@ A phase starts only when the one before it meets its "Done when" list.
 |---|---|---|---|---|
 | Language | Python 3.14 | Already installed | Free | Phase 1 |
 | LLM for learning | Ollama with `qwen2.5:3b` | Local, already installed, tool calling tested | Free | Phase 1 |
-| LLM for quality | Claude API (optional) | Better planning and writing | Paid, needs a developer account | Phase 2 or later |
 | Validation | Pydantic | Checks tool arguments and API data | Free | Phase 3 |
-| Web search | Tavily | Built for agents | 1,000 free credits a month with a free API key | Phase 4 |
+| Web search | Tavily | Built for agents | Free shared limit, or 1,000 credits a month with a free key | Phase 4 |
 | Document reading | pypdf, python-docx | Simple text extraction | Free | Phase 4 |
 | Database | SQLite | Built into Python, no server | Free | Phase 5 |
 | Embeddings | Ollama with `nomic-embed-text` | Local, uses what is already installed | Free | Phase 6 |
 | Vector storage | SQLite | Chroma was the first choice, but Windows Application Control blocks one of its files | Free | Phase 6 |
 | Research workflow | Plain Python | LangGraph is blocked by Windows Application Control | Free | Phase 7 |
-| Speech to text | Whisper base with `onnx-asr` | Runs locally | Free | Voice |
+| Speech to text | Whisper base with `onnx-asr` | Runs locally. faster-whisper is blocked by Windows | Free | Voice |
 | Text to speech | Windows voice | Built in | Free | Voice |
 | Backend | FastAPI | Request validation and automatic API docs | Free | Phase 8 |
 | Frontend | Streamlit | Quick UI in Python | Free | Phase 8 |
 | Tests | pytest | Standard Python test tool | Free | Phase 2 |
 | Version control | Git and GitHub | History and sharing | Free | Phase 1 |
 
-Logging uses Python's built-in `logging` module.
+Actions are recorded by `AuditLogger` in `data/audit.jsonl`.
 
 Libraries are installed in the phase that first needs them, and exact versions are recorded in `requirements.txt`.
 
@@ -91,18 +94,26 @@ Libraries are installed in the phase that first needs them, and exact versions a
 
 ```mermaid
 flowchart TD
-    UI[Streamlit frontend] --> API[FastAPI backend]
-    API --> EX[AgentExecutor]
+    V[Voice: Jarvis] --> ST[Clear command or question?]
+    T[Typed version] --> ST
+    UI[Streamlit page] --> API[FastAPI backend]
+    API --> ST
+    ST -->|Question| EX[AgentExecutor]
+    ST -->|Clear command| POL
+    ST -->|Research| RW[ResearchWorkflow]
+    RW --> LLM
+    RW --> POL
     EX --> LLM[LLM client]
     LLM --> OL[Ollama]
-    LLM --> CL[Claude API]
     EX --> MEM[Conversation memory]
     MEM --> DB[(SQLite)]
-    EX --> POL[PolicyInterface]
+    EX --> POL[Policy]
     POL --> REG[ToolRegistry]
     REG --> WS[Web search]
     REG --> CALC[Calculator]
     REG --> DOC[Document reader]
+    REG --> PC[Apps, files, music, typing]
+    REG --> AS[Reminders and notes]
     REG --> RET[Document search]
     RET --> VDB[(SQLite with embeddings)]
     EX --> LOG[AuditLogger]
@@ -110,18 +121,18 @@ flowchart TD
 
 | Component | Responsibility |
 |---|---|
-| Streamlit frontend | Shows chat, uploads, progress and sources. Contains no agent logic. |
+| Voice | Listens for "Jarvis", turns speech into text and speaks the answer. |
+| Streamlit frontend | Shows chat, documents, progress, reports and sources. Contains no agent logic. |
 | FastAPI backend | Receives requests, validates them, calls the agent. |
 | `AgentExecutor` | Runs the agent loop and enforces its limits. |
-| LLM client | One interface for all providers, so the model can be swapped by configuration. |
+| `ResearchWorkflow` | Plans, collects evidence, checks quotes and writes the report. |
+| LLM client | The only file that talks to Ollama. The model is chosen in `.env`. |
 | `ToolRegistry` | The list of allowed tools. A tool not in it cannot run. |
 | `ToolExecutionContext` | Facts about one tool call: session, tool name, arguments. |
 | `PolicyInterface` | Answers "allow, deny, or ask a human?" |
 | `AuditLogger` | Records requests, decisions, tool calls and errors. |
 | Memory | Saves and loads conversations. |
 | RAG | Prepares documents and finds relevant passages. |
-
-Phase 0 ends with detailed versions of all 11 architectures in `SYSTEM_ARCHITECTURE.md`: high-level, low-level, component, agent execution, tool calling, memory, RAG, data flow, API, database and error handling.
 
 ## 5. Functional modules
 
@@ -137,35 +148,43 @@ Phase 0 ends with detailed versions of all 11 architectures in `SYSTEM_ARCHITECT
 | 8 | RAG system | Answer from documents and label the evidence | 6 |
 | 9 | Research planning | Split complex requests and show progress | 7 |
 | 10 | Report generation | Structured reports with real references | 7 |
+| 11 | Voice control | Hear commands, act, and speak answers | Voice |
+| 12 | Computer control | Apps, files, typing, music, screenshots, screen lock | Voice |
+| 13 | Reminders and notes | Announce reminders, keep notes and lists | Voice |
+| 14 | Web page | Chat, documents, research and history in the browser | 8 |
 
-**A report contains:** title, executive summary, objectives, main findings, supporting evidence, comparison tables when useful, sources, limitations and conclusion.
+**A report contains:** title, executive summary, objectives, main findings with exact quotes, conclusion, limitations and sources. The parts written by the model are marked "not checked".
 
-## 6. Planned folder structure
-
-Files are created only when a phase needs them.
+## 6. Folder structure
 
 ```text
 agent/
-├── docs/                   Project documentation
+├── docs/                   These guides
 ├── researchai/             Application code
-│   ├── main.py             Terminal entry point
-│   ├── config.py           Settings read from environment variables
-│   ├── schemas.py          Pydantic data models
-│   ├── logging_setup.py    Application logging
-│   ├── llm.py              LLM client, the only file tied to a provider
-│   ├── agent/              Executor, policy, audit log, LangGraph workflow
-│   ├── tools/              Registry and individual tools
-│   ├── documents.py        Text extraction from PDF, DOCX and TXT
-│   ├── memory.py           Conversation storage (SQLite) and context handling
+│   ├── voice.py            Voice version: listening and speaking
+│   ├── main.py             Typed version, and what all versions share
+│   ├── api.py              Backend for the web page, starts both
+│   ├── autostart.py        Turns starting with Windows on or off
+│   ├── voice_test.py       Compares speech models with your own voice
+│   ├── commands.py         Recognises clear commands without the LLM
+│   ├── clarify.py          Asks "Did you mean ...?"
+│   ├── suggest.py          Finds names that sound similar
+│   ├── research.py         Research workflow and reports
+│   ├── rag.py              Prepares and searches documents
+│   ├── documents.py        Text from PDF, DOCX and TXT
+│   ├── memory.py           Saved conversations
+│   ├── reminders.py        Reminders and timers
 │   ├── database.py         Opens SQLite files safely
-│   ├── rag.py              Cleaning, chunking, embedding, retrieval
-│   └── api/                FastAPI routes
-├── frontend/               Streamlit app
-├── tests/                  Unit, integration, end-to-end and security tests
-├── data/                   Audit log, local database and uploads (not in Git)
+│   ├── llm.py              LLM client, the only file tied to Ollama
+│   ├── config.py           Settings from .env and file locations
+│   ├── agent/              Agent loop, policy and audit log
+│   └── tools/              Registry and tools
+├── frontend/               Web page, see WEB_APP.md
+├── .streamlit/config.toml  Settings and theme of the web page
+├── tests/                  Automated tests
+├── data/                   Your chats, documents, notes and reports (not in Git)
 ├── .env                    Real secrets (never in Git)
 ├── .env.example            Setting names with dummy values
-├── .gitignore
 ├── requirements.txt
 └── README.md
 ```
@@ -179,8 +198,6 @@ agent/
 **Goal:** understand the ideas before writing code.
 
 **Learn:** LLM, API, tokens, system prompt, tool, function calling, agent loop, AI agent, agentic AI, memory, RAG, and how an agent differs from a chatbot.
-
-**Produce:** `SYSTEM_ARCHITECTURE.md`, `REQUIREMENTS.md` and `TECH_STACK.md`, marked as planned design.
 
 **Done when:**
 
@@ -308,13 +325,26 @@ agent/
 
 **Learn:** state, nodes, edges, and how the framework compares with your Phase 3 loop.
 
-**Test:** simple question skips planning, complex question creates subtasks, one subtask fails, limits still apply.
+**Test:** invented quotes are removed, no evidence means no conclusion, bad model replies, web searches finish before documents are read.
 
 **Done when:**
 
-- [ ] A complex request produces a full structured report.
-- [ ] Every citation matches a source that was really retrieved.
-- [ ] Tools still pass through the same registry, policy and audit log.
+- [x] A complex request produces a full structured report (run with documents; live web results still open).
+- [x] Every citation matches a source that was really retrieved. Python checks each quote.
+- [x] Tools still pass through the same registry, policy and audit log.
+
+### Voice control (added on request)
+
+**Goal:** a hands-free assistant that acts on the computer.
+
+**Build:** wake word, local speech recognition, spoken answers, clear commands that skip the LLM, apps, files, music, typing, reminders, notes, "Did you mean ...?", and starting with Windows. See [VOICE_CONTROL.md](VOICE_CONTROL.md).
+
+**Done when:**
+
+- [x] It keeps listening after a command.
+- [x] Clear commands work without the LLM.
+- [ ] The voice test is repeated with the latest listening fixes.
+- [ ] Starting with Windows is confirmed with a real sign-in.
 
 ### Phase 8: Backend and frontend
 
@@ -322,7 +352,7 @@ agent/
 
 **Build:**
 
-- FastAPI endpoints for chat, uploads, research, progress, sources and history.
+- FastAPI endpoints for chat, research, progress, approval, history, documents and settings.
 - A Streamlit interface that uses only those endpoints.
 
 **Learn:** REST, status codes, validation, separating frontend from backend.
@@ -331,8 +361,8 @@ agent/
 
 **Done when:**
 
-- [ ] The user can chat, upload, request research, see progress, view sources and reopen old conversations.
-- [ ] The agent still runs from the terminal without the UI.
+- [x] The user can chat, upload, request research, see progress, view sources and reopen old conversations.
+- [x] The agent still runs from the terminal without the UI.
 
 **Note:** the app is for local use. Putting it online would first need login and per-user data separation.
 
@@ -364,7 +394,9 @@ These are basic controls. **They do not make the agent fully secure**, and promp
 | Loop limit and tool timeouts | 3 |
 | Audit log of actions | 3 |
 | No shell access and no running of arbitrary code | 3 onward |
-| Human approval for consequential external actions | 3 (interface), used when such a tool exists |
+| Human approval: web searches after private text was read, and closing apps, typing, screenshots or locking when the model chose it | 4, Voice |
+| Voice cannot click, delete files, send messages, pay or run system commands | Voice |
+| The web page works only on this computer, refuses other websites, and loads no images from answers | 8 |
 | File access limited to the uploads folder | 4 |
 | Web pages and documents treated as data, not instructions | 4 onward |
 
@@ -392,17 +424,18 @@ All security tests stay local and never target outside systems.
 
 ## 10. Documentation list
 
-| File | First written |
+| File | About |
 |---|---|
-| PROJECT_OVERVIEW.md | Phase 0 (this file) |
-| AGENT_WORKFLOW.md | Phase 0 |
-| REQUIREMENTS.md, TECH_STACK.md, SYSTEM_ARCHITECTURE.md | Phase 0 |
-| README.md, INSTALLATION_GUIDE.md, DEVELOPMENT_ROADMAP.md | Phase 1 |
-| COMPONENT_DESIGN.md, SECURITY_CONSIDERATIONS.md, TESTING_STRATEGY.md | Phase 3 |
-| TOOL_DESIGN.md | Phase 4 |
-| DATABASE_DESIGN.md, MEMORY_DESIGN.md | Phase 5 |
-| RAG_ARCHITECTURE.md | Phase 6 |
-| API_DOCUMENTATION.md | Phase 8 |
+| README.md | Short introduction and commands |
+| INSTALLATION_GUIDE.md | Setup and common errors |
+| PROJECT_OVERVIEW.md | This file: plan and progress |
+| AGENT_WORKFLOW.md | How a request is handled |
+| VOICE_CONTROL.md | Voice commands |
+| WEB_APP.md | Web page and its endpoints |
+| RAG_ARCHITECTURE.md | Document search |
+| MEMORY_DESIGN.md, DATABASE_DESIGN.md | Saved chats and databases |
+
+The first plan listed eight more files. They were not written, because their content is already in the files above. Test results and security findings will be recorded in Phase 9.
 
 Each is updated when the code it describes changes.
 
@@ -421,8 +454,8 @@ Each is updated when the code it describes changes.
 
 | Risk | Effect | Response |
 |---|---|---|
-| `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Use it for learning, then compare with a stronger model |
-| No dedicated graphics card | Local replies can be slow | Short contexts, or an API model |
+| `qwen2.5:3b` is a small model | Weak planning, tool choice and reports. In a small test it searched old chats in only 1 of 6 tries | Python does the parts that must be right. Compare with a stronger free model in Phase 9 |
+| No dedicated graphics card | Local replies can be slow | Short contexts, and clear commands skip the model |
 | Python 3.14 is recent | A library may conflict | Main libraries have compatible builds, but the combined install is checked phase by phase |
 | Windows Application Control blocks some libraries | Chroma, LangGraph and faster-whisper cannot run. FastAPI and Streamlit were tested and can | Test each library before building on it, and use an alternative if blocked |
 | Search credits are limited | Research stops when they run out | Saved results in tests, limits on searches |
@@ -431,10 +464,12 @@ Each is updated when the code it describes changes.
 
 ## 13. Definition of finished
 
-- [ ] The agent completes a research request and produces a cited report.
-- [ ] The agent engine can be tested without the UI.
-- [ ] Search, documents, calculator, memory and RAG all work.
-- [ ] Backend and frontend run locally.
+- [x] The agent completes a research request and produces a cited report (from documents).
+- [x] The agent engine can be tested without the UI.
+- [x] Documents, calculator, memory and RAG all work.
+- [ ] Web search is confirmed with live results.
+- [ ] Voice control is confirmed with the voice test.
+- [x] Backend and frontend run locally.
 - [ ] Tests pass and evaluation results are recorded.
-- [ ] Documentation matches the real code.
+- [x] Documentation matches the real code (checked 2026-12-29).
 - [ ] You can explain, debug and extend every part.

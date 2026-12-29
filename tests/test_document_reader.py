@@ -43,8 +43,8 @@ def uploads(tmp_path):
     return folder
 
 
-def read(uploads, filename, **more):
-    registry = ToolRegistry(document_reader_tool(uploads))
+def read(uploads, filename, only=(), **more):
+    registry = ToolRegistry(document_reader_tool(uploads, only))
     tool, args = registry.prepare("read_document", {"filename": filename, **more})
     return tool.run(args)
 
@@ -55,6 +55,14 @@ def test_pdf_with_page_numbers(uploads):
     assert "[page 1]\nRefunds take 14 days." in result.text
     assert "[page 2]\nShipping is free." in result.text
     assert result.sources == ["policy.pdf (part 1 of 1)"]
+
+
+def test_only_chosen_documents_can_be_read(uploads):
+    (uploads / "a.txt").write_text("first")
+    (uploads / "b.txt").write_text("second")
+    assert "first" in read(uploads, "a.txt", only=["a.txt"]).text
+    with pytest.raises(ToolError, match=r"Available documents: a\.txt\."):
+        read(uploads, "b.txt", only=["a.txt"])
 
 
 def test_docx_with_table_in_order(uploads):

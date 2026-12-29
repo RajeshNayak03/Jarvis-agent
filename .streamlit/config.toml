@@ -1,0 +1,49 @@
+[server]
+address = "127.0.0.1"
+maxUploadSize = 10
+headless = false
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# Hides the "Deploy" button: this app has no login, so it must not go online.
+toolbarMode = "minimal"
+
+# The design. Colours, fonts and corners belong here; frontend/style.css only adds what cannot be set here.
+[theme]
+base = "dark"
+# Fonts that Windows already has, so nothing is downloaded from the internet.
+font = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
+headingFont = "'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif"
+codeFont = "'Cascadia Code', Consolas, monospace"
+primaryColor = "#1f7a6b"
+backgroundColor = "#0e1011"
+secondaryBackgroundColor = "#171a1b"
+textColor = "#e9e7e2"
+linkColor = "#7fd1bf"
+borderColor = "#2a2f30"
+codeBackgroundColor = "#141718"
+codeTextColor = "#d8e4df"
+greenColor = "#3fa98f"
+greenTextColor = "#7fd1bf"
+greenBackgroundColor = "#14302a"
+grayTextColor = "#aab3b1"
+grayBackgroundColor = "#23292a"
+orangeTextColor = "#e5b567"
+orangeBackgroundColor = "#33280f"
+redTextColor = "#f0968b"
+redBackgroundColor = "#371a17"
+headingFontSizes = ["30px", "22px", "18px", "16px", "15px", "14px"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+baseRadius = "10px"
+linkUnderline = false
+paddingTop = "1rem"
+paddingBottom = "2rem"
+
+[theme.sidebar]
+backgroundColor = "#121415"
+secondaryBackgroundColor = "#1b1f20"
+borderColor = "#262b2c"
+paddingTop = "0.5rem"

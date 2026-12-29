@@ -12,7 +12,7 @@ This runs at the start and before each question. Only new or changed files in `d
 4. **Embed** each chunk with `nomic-embed-text`: 768 numbers that represent its meaning.
 5. **Store** the chunks and embeddings in `data/documents.db`.
 
-Deleted files are removed from the index. A file with the same text as another is skipped. The database can be deleted at any time, because it is rebuilt from the files.
+Deleted files are removed from the index. A file with the same text as another is skipped, and the web page refuses it. The database can be deleted at any time, because it is rebuilt from the files.
 
 ## Answering
 
@@ -22,6 +22,8 @@ Deleted files are removed from the index. A file with the same text as another i
 4. The model answers, and Python lists the documents and pages it was given.
 
 If nothing matches, no passages are added. The model can still search by itself, and is then told that the documents do not contain the answer.
+
+On the web page you can choose documents. Searching and reading are then limited to those.
 
 ## Decisions
 

@@ -1,7 +1,7 @@
 # ResearchAI Agent: Workflow
 
-> **Status (2026-12-28):** sections 2 to 6 are built. The rest is planned design, except the parts of sections 8 and 9 that belong to Phases 3 to 6.
-> The phase shown beside each workflow is when it will be built.
+> **Status (2026-12-29):** everything here is built, except the measurements of Phase 9.
+> The phase shown beside each workflow is when it was built.
 > The project plan is in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 >
 > The diagrams use Mermaid. GitHub displays them automatically. In VS Code, open the preview with `Ctrl+Shift+V`; if you see code instead of a diagram, install a Mermaid preview extension.
@@ -25,19 +25,19 @@
 
 ```mermaid
 flowchart TD
-    A[User sends a request] --> B[Validate the input]
-    B --> C[Load conversation memory]
-    C --> D{Complex research?}
-    D -->|No| F[Run the agent loop]
-    D -->|Yes| E[Create a plan of subtasks]
-    E --> G[Run the agent loop for each subtask]
-    G --> H[Write the report with sources]
-    F --> I[Save to memory]
-    H --> I
-    I --> J[Show the answer and sources]
+    A[Voice, typed text or web page] --> P[Prepare new documents]
+    P --> D{What is it?}
+    D -->|Starts with research, or research mode| E[Research workflow, section 7]
+    D -->|Clear command, such as open Notepad| C[Run the tool at once, without the LLM]
+    D -->|Anything else| R[Search the documents]
+    R --> F[Agent loop, section 2]
+    C --> I[Save to memory]
+    E --> I
+    F --> I
+    I --> J[Show or speak the answer, with sources]
 ```
 
-The planning branch is added in Phase 7. Until then, every request goes straight to the agent loop.
+A sentence can hold several commands: "open Notepad and remind me to call Rahul at 5:30". If a name is not found, the agent asks "Did you mean ...?" first.
 
 ## 2. Agent loop (Phase 3)
 
@@ -114,6 +114,7 @@ The LLM reads each tool's name and description and picks one. Clear descriptions
 | "What happened in AI today?" | Web search |
 | "Summarise the file I uploaded" | Document reader, or document search for a specific question |
 | "What did I tell you last week?" | Memory search |
+| "Open Spotify", "remind me at 5" | No choice needed: Python recognises clear commands itself |
 | "What do my documents say about refunds?" | Document search. Python also does this itself before every question (section 6) |
 
 The model can choose badly, so Phase 9 measures how often it is right.
@@ -137,7 +138,7 @@ Details are in [MEMORY_DESIGN.md](MEMORY_DESIGN.md).
 
 ## 6. RAG workflow (Phase 6)
 
-**Part A: preparing a document (once per upload)**
+**Part A: preparing a document (once per file)**
 
 ```mermaid
 flowchart LR
@@ -169,28 +170,20 @@ Python starts this search for **every** question, because the small model often 
 
 ```mermaid
 flowchart TD
-    A[Research request] --> B[Plan subtasks]
-    B --> C[Research the next subtask]
-    C --> D[Save findings and sources]
-    D --> E{More subtasks?}
-    E -->|Yes| C
-    E -->|No| F{Enough evidence?}
-    F -->|No, and within limits| B
-    F -->|Yes, or limit reached| G[Write the report]
-    G --> H[Check each citation against saved sources]
-    H --> I[Return the report]
+    A[Research request] --> B[LLM splits it into 2 to 4 questions]
+    B --> C[Web search for every question]
+    C --> D[Document search for every question]
+    D --> E[LLM picks quotes from the passages]
+    E --> F{Is the quote really in its source?}
+    F -->|No| X[Remove it and say so under Limitations]
+    F -->|Yes| G[Keep it with its source number]
+    G --> H[LLM writes title, summary and conclusion]
+    H --> I[Python builds the report and saves it in data/reports]
 ```
 
-**Example:** "Research the top technologies used in modern AI agent architectures."
+The steps are fixed in Python (`researchai/research.py`), and run once in this order. All web searches finish before any document is read, so private text cannot reach a search query.
 
-1. Identify the main technologies.
-2. Search for authoritative sources.
-3. Compare capabilities.
-4. Find practical use cases.
-5. Summarise the findings.
-6. Write the report.
-
-The user sees progress for each subtask. If the evidence is thin, the report says so under **Limitations**. The citation check confirms that a source was really retrieved; whether it supports the claim is evaluated in Phase 9.
+If there is no evidence, the report has no conclusion. The check proves that a quote exists in its source. It does not prove that the source is right or that the quote answers the question. The summary and conclusion are marked "not checked".
 
 ## 8. Error workflow (Phase 3 onward)
 
@@ -202,7 +195,8 @@ The user sees progress for each subtask. If the evidence is thin, the report say
 | Invalid arguments | Returns the validation error so the LLM can correct it |
 | Policy denies the call | Does not run it, logs it, tells the LLM |
 | Tool fails or times out | Returns the error so the LLM can try another way |
-| Search finds nothing | Tries different wording, or says nothing was found |
+| Search finds nothing | Tells the LLM, which can try other words or say so |
+| App, file or folder not found | Asks "Did you mean ...?" for names that sound similar |
 | Unreadable document | Tells the user, for example that a scanned PDF has no text |
 | Loop limit reached | Stops and explains what is incomplete |
 
@@ -227,7 +221,9 @@ flowchart LR
 | 1. User input | Length and format | Empty, oversized or malformed requests |
 | 2. Tool request | Allowlist, arguments, policy decision | Suspicious or unauthorized actions |
 | 3. Tool output and documents | Size limit, marked as untrusted data | Oversized content, hidden instructions (reduced, not stopped) |
-| 4. Final response | Citation check (Phase 7) | Invented sources |
+| 4. Final response | Quotes in reports are checked. The web page never loads images from answers | Invented quotes, private text leaking through an image address |
+
+**Actions on the computer:** closing apps, typing, screenshots and locking run at once when you ask for them clearly. If the model chooses one itself, you are asked first.
 
 **Protecting documents:** after a document or an earlier chat has been read, every web search in that conversation needs the user's approval. Otherwise, a malicious document could tell the model to put private text into a search query.
 
@@ -252,5 +248,5 @@ flowchart LR
 
 ```text
 0 Fundamentals → 1 Setup → 2 LLM chat → 3 Agent loop → 4 Tools → 5 Memory
-→ 6 RAG → 7 LangGraph → 8 Backend and UI → 9 Evaluation
+→ 6 RAG → 7 Research reports → Voice control → 8 Backend and web page → 9 Evaluation
 ```

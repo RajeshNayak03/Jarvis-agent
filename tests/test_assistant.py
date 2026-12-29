@@ -171,7 +171,7 @@ def make_agent(tools, llm, history=(), ask=lambda context: False):
 def test_steps_mix_commands_and_questions(tools, opened):
     history = []
     agent = make_agent(tools, FakeLLM("Shakespeare."))
-    reply = do_steps(agent, history, "Open Notepad and what is the time. Who wrote Hamlet?")
+    reply = do_steps(agent, history, "Open Notepad and what is the time. Who wrote Hamlet?").text
     assert reply.startswith("Opening Notepad. It is ")
     assert reply.endswith("Shakespeare.")
     assert len(opened) == 1
